@@ -68,6 +68,7 @@ static void usage(FILE *f)
           "  --boots N           stop after N boots (tests; no launcher screen)\n"
           "  --warm-up           compile the shaders now (a few minutes, once), then exit\n"
           "  --cpu               the CPU renderer (slow; diagnostics)\n"
+          "  --verbose           the host's log on the terminal (else in host.log)\n"
           "  --version           what this build is (version, build time, libraries)\n"
           "  -h, --help          this text\n"
           "\n"
@@ -75,7 +76,8 @@ static void usage(FILE *f)
           "Before the first game (and after a change to a setting the shaders depend on)\n"
           "the shaders are compiled once, shown on the launcher screen; B or Esc skips it,\n"
           "BW_WARMUP=0 never starts it by itself.\n"
-          "The game's log: $XDG_STATE_HOME/bloodwake/play.log (send it with a bug report).\n"
+          "The logs: $XDG_STATE_HOME/bloodwake/play.log (the game) and host.log (the\n"
+          "launcher and the window); send both with a bug report. BW_VERBOSE=1 is --verbose.\n"
           "BW_HOST=0 runs a single boot with no play host (diagnostics).\n", f);
 }
 
@@ -205,6 +207,8 @@ int bw_host_args(int argc, char **argv)
             setenv("BW_LAUNCHER", "0", 0);      /* a test: nothing waits for input */
         } else if (!strcmp(a, "--warm-up")) {
             setenv("BW_WARMUP", "only", 1);
+        } else if (!strcmp(a, "--verbose")) {
+            setenv("BW_VERBOSE", "1", 1);
         } else if (!strcmp(a, "--cpu")) {
             cpu = 1;
         } else {

@@ -66,8 +66,13 @@ own table (`src/bw_settings.c`), its keys list from `src/bw_keys.c`; it writes
   refuses, `=fail` tests the fallback.
 - **Build info** (`src/linux/bw_build_info.c`): `git describe`, commit, build
   time, compiler and library versions (`src/linux/build_info.cmake`, each
-  build). `--version` prints it; the terminal and each `play.log` start with
+  build). `--version` prints it; `host.log` and each `play.log` start with
   it; the launcher shows the version in its corner.
+- **Logs**: the game's boots write `play.log`, the host (settings, window,
+  sandbox, launcher) `host.log`, both in `$XDG_STATE_HOME/bloodwake` with the
+  last two of each kept. The terminal only says where they are, and once more
+  if the game ends with an error; `--verbose` or `BW_VERBOSE=1` prints the
+  host's log there instead.
 - `BW_HOST=0` runs a single boot with no host (diagnostics);
   `BW_LAUNCHER_TIME=night|dawn|day|dusk|<hour>` pins the launcher's background.
 
@@ -120,7 +125,7 @@ A package carries every one of these licences in `usr/share/bloodwake/licenses`.
 | `$XDG_CONFIG_HOME/bloodwake` | `settings.ini`, `start_state.ini`, `settings_safe.ini` |
 | `$XDG_DATA_HOME/bloodwake` | saved games (`saves/<edition>`): only what can't be rebuilt |
 | `$XDG_CACHE_HOME/bloodwake` | disc caches, `shaders/` (with `warmup.ini`), `dxvk/`: safe to delete |
-| `$XDG_STATE_HOME/bloodwake` | the boots' working folder: `play.log` (and the last two), `warmup.log` |
+| `$XDG_STATE_HOME/bloodwake` | the boots' working folder: `play.log`, `host.log` (and the last two of each), `warmup.log` |
 | `$XDG_RUNTIME_DIR/bloodwake` | `session.lock` |
 
 ## Tracking upstream

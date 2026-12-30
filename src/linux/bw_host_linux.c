@@ -31,6 +31,11 @@
  *   - the boots run in the state folder ($XDG_STATE_HOME/bloodwake), where
  *     their output goes to play.log (BW_HOST_LOG), one header per boot; the
  *     last two sessions' logs are kept as play.log.1 and play.log.2;
+ *   - the host's own output (the settings, the window, the sandbox, the
+ *     launcher) goes to host.log there, kept the same way, and the terminal
+ *     gets one line saying where the logs are, and one more if the game ends
+ *     with an error. --verbose (BW_VERBOSE=1) prints it on the terminal
+ *     instead, as before; so does --warm-up (run to be watched);
  *   - exit codes 20 and 21 (no usable graphics device, device lost) end the
  *     session; a boot that stops without asking to reboot ends it too, and
  *     the window stays, titled so, until closed (BW_HOST_LINGER=0: exit at
@@ -1193,6 +1198,59 @@ static void rotate_log(const char *name)
     (void)rename(name, a);
 }
 
+/* ---- the terminal --------------------------------------------------------
+ * The host's stdout and stderr go to host.log in the state folder (the last
+ * two kept as host.log.1 and .2); s_tty keeps the terminal for the few lines
+ * meant for it. Before the spawner starts, so it and the boots inherit the
+ * log, not the terminal (the boots then write their own play.log). Left on
+ * the terminal: BW_VERBOSE=1 (--verbose), --warm-up, and when there is no
+ * state folder to write in. */
+static int s_tty = -1;
+static char s_host_log[4096];
+
+static void quiet_terminal(int warm_only)
+{
+    const char *v = getenv("BW_VERBOSE"), *state = bw_dir(BW_DIR_STATE);
+    int fd;
+    if ((v && *v && strcmp(v, "0")) || warm_only || !state)
+        return;
+    if (snprintf(s_host_log, sizeof s_host_log, "%s/host.log", state) >= (int)sizeof s_host_log)
+        return;
+    rotate_log(s_host_log);
+    fd = open(s_host_log, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    fflush(stdout);
+    fflush(stderr);
+    s_tty = fcntl(2, F_DUPFD_CLOEXEC, 3);
+    if (s_tty < 0 || dup2(fd, 1) != 1 || dup2(fd, 2) != 2) {
+        close(fd);
+        if (s_tty >= 0)
+            close(s_tty);
+        s_tty = -1;
+        return;
+    }
+    close(fd);
+    setvbuf(stdout, NULL, _IOLBF, 0);       /* a file now: a line at a time, as on a terminal */
+    dprintf(s_tty, "Blood Wake %s. Logs: %s (host.log, play.log); --verbose prints them "
+            "here.\n", bw_build_version(), state);
+}
+
+/* Where the details are, for the messages that point at them. */
+static const char *details(void)
+{
+    return s_tty >= 0 ? "host.log" : "the terminal";
+}
+
+/* The terminal's last line, when the session ends with an error. */
+static int tty_end(int result)
+{
+    if (s_tty >= 0 && result != 0)
+        dprintf(s_tty, "Blood Wake ended with an error (%d): see %s and play.log beside it.\n",
+                result, s_host_log);
+    return result;
+}
+
 /* ---- the environment of each game -------------------------------------------
  * Every game starts from the environment the host started with: the command
  * line's and play.py's defaults (bw_host_args.c), and what the player set.
@@ -1957,7 +2015,6 @@ int bw_host_main(void)
      * before the input layer asks. */
     unsetenv("BW_REMOTE_FDS");
     (void)bw_remote_child();
-    fprintf(stderr, "[HOST] %s\n", bw_build_line());
     n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (n <= 0 || n >= (ssize_t)sizeof exe - 1) {
         fprintf(stderr, "[HOST] cannot find the game's own executable\n");
@@ -1967,6 +2024,8 @@ int bw_host_main(void)
     session_folders();
     if (!take_session())
         return 0;
+    quiet_terminal(warm_only);
+    fprintf(stderr, "[HOST] %s\n", bw_build_line());   /* host.log's first line */
     /* The boots' spawner, before anything else starts a thread, and before
      * the host's sandbox: the boots then aren't in it (bw_spawner.h). */
     if (!bw_spawner_start())
@@ -1998,11 +2057,11 @@ int bw_host_main(void)
     bw_hdmabuf_hint();                   /* OpenGL on EGL: shared images (bw_host_dmabuf.h) */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "[HOST] no display: %s\n", SDL_GetError());
-        return 1;
+        return tty_end(1);
     }
     if (!make_window()) {
         SDL_Quit();
-        return 1;
+        return tty_end(1);
     }
     xbox_InputSetMainPump(1);            /* this thread pumps SDL's events */
     audio_open();
@@ -2024,7 +2083,7 @@ int bw_host_main(void)
          * it too, with the reason. */
         if (launcher && (game > 1 || at_launch != BW_AT_LAUNCH_START || start_none)) {
             if (start_none && !note[0])
-                snprintf(note, sizeof note, "Unknown edition (BW_EDITION): see the terminal.");
+                snprintf(note, sizeof note, "Unknown edition (BW_EDITION): see %s.", details());
             if (!launcher_loop(game == 1 && at_launch == BW_AT_LAUNCH_COUNTDOWN && !start_none,
                                note[0] ? note : NULL))
                 break;
@@ -2068,7 +2127,7 @@ int bw_host_main(void)
                      "The game stopped unexpectedly (code %d). Its log: %s", code, logfull);
             result = code;
         } else if (r == GAME_NOSTART) {
-            snprintf(note, sizeof note, "The game could not be started: see the terminal.");
+            snprintf(note, sizeof note, "The game could not be started: see %s.", details());
             result = 1;
         } else
             result = 0;
@@ -2080,8 +2139,10 @@ int bw_host_main(void)
     /* Without the launcher screen a failed game keeps its window, titled so,
      * as before (BW_HOST_LINGER=0: exit at once, for scripts). */
     if (!launcher && (result != 0 || start_none) && linger && !s_quit) {
-        SDL_SetWindowTitle(s_win, start_none ? "Blood Wake - not started (see the terminal)"
-                                             : "Blood Wake - stopped (see play.log)");
+        char title[128];
+        snprintf(title, sizeof title, "Blood Wake - %s (see %s)",
+                 start_none ? "not started" : "stopped", start_none ? details() : "play.log");
+        SDL_SetWindowTitle(s_win, title);
         while (!s_quit)
             pump(250);
     }
@@ -2093,5 +2154,5 @@ int bw_host_main(void)
     SDL_DestroyRenderer(s_ren);
     SDL_DestroyWindow(s_win);
     SDL_Quit();
-    return result;
+    return tty_end(result);
 }
