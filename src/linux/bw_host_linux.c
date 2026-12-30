@@ -27,7 +27,8 @@
  *     ends through its exit path; after 5 s it is killed;
  *   - holding Back+Start on a controller, or Esc, for 1.5 s ends the game
  *     the same way and goes back to the launcher screen (the game itself has
- *     no way to quit; BW_QUIT_HOLD_MS: how long, 0 off);
+ *     no way to quit; BW_QUIT_HOLD_MS: how long, 0 off); so does
+ *     Remastered's Quit Game on the main menu (BW_RM_QUIT);
  *   - the boots run in the state folder ($XDG_STATE_HOME/bloodwake), where
  *     their output goes to play.log (BW_HOST_LOG), one header per boot; the
  *     last two sessions' logs are kept as play.log.1 and play.log.2;
@@ -119,7 +120,8 @@ static int s_tex_w, s_tex_h, s_have_frame;
 static SDL_Texture *s_show;
 static int s_show_w, s_show_h, s_show_slot = -1;
 static int s_full, s_focus, s_quit;
-static int s_end;                        /* the quit hold ended the game (hold_check) */
+static int s_end;                        /* the game ended without a reboot: 1 the quit hold
+                                         * (hold_check), 2 the game's Quit Game */
 static int s_held_pad;                   /* a pad holds Back+Start (pads_publish) */
 static int s_cursor_want = -1;          /* the boot's: 1 show, 0 hide, -1 no wish */
 static volatile int s_warming;          /* a warm-up scene runs: unseen, unheard, no input */
@@ -743,8 +745,13 @@ static void boot_message(const struct bw_rm_msg *m)
     case BW_RM_QUIT:
         if (s_warming)
             return;
-        logf_host("[HOST] the game's Quit: ending the session\n");
-        request_quit();
+        if (s_end)
+            return;
+        /* Quit Game ends the game, not the session: back to the launcher
+         * screen, as the quit hold does (without the launcher: exit). */
+        logf_host("[HOST] the game's Quit Game: ending the game\n");
+        s_end = 2;
+        send_msg(BW_RM_CLOSE, 0, 0, 0, 0);
         return;
     case BW_RM_RELAUNCH:
         relaunch_message(m);
@@ -1684,9 +1691,9 @@ static int run_game(const char *exe, const char *logname, const char *logfull, i
             result = GAME_QUIT;
             break;
         }
-        if (s_end) {                      /* the quit hold: no reboot, whatever it asked */
+        if (s_end) {                      /* the quit hold, Quit Game: no reboot, whatever it asked */
+            printf("The game ended (%s).\n", s_end == 2 ? "Quit Game" : "quit hold");
             s_end = 0;
-            printf("The game ended (quit hold).\n");
             fflush(stdout);
             result = GAME_ENDED;
             code = 0;

@@ -101,7 +101,7 @@ enum bw_rm_type {
     BW_RM_RUMBLE,           /* a: port, b: left motor, c: right motor (0..65535) */
     BW_RM_RUMBLE_OFF,       /* every controller, now */
     BW_RM_CURSOR,           /* a: the menus' mouse: 1 show, 0 hide, -1 the host's choice */
-    BW_RM_QUIT,             /* the game's own Quit: end the session */
+    BW_RM_QUIT,             /* the game's own Quit Game: end the game, back to the launcher */
     BW_RM_RELAUNCH,         /* a: bytes in launch[]: the game asks to reboot with them */
     BW_RM_TITLE,            /* the game reached its title (or a launched mission): once */
     BW_RM_DMABUF,           /* a: generation; BW_RM_SLOTS dma-buf descriptors come with

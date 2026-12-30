@@ -52,6 +52,8 @@ own table (`src/bw_settings.c`), its keys list from `src/bw_keys.c`; it writes
   Play asks about safe mode: Original, windowed, nothing extra
   (`settings_safe.ini`). `--safe` forces it; `BW_TEST_FAILSTART=1` tests it.
 - **Quit hold:** Back+Start or Esc for `BW_QUIT_HOLD_MS` (1500; 0 off).
+  It ends the game and goes back to the launcher screen, as Remastered's
+  Quit Game does; closing the window ends both.
 - **One game at a time:** `session.lock` in the runtime folder; a second start
   raises the window. `--allow-multiple` lifts it.
 - **Sandbox** (`src/linux/bw_sandbox.c`): each process restricts itself as it

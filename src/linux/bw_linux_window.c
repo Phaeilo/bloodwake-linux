@@ -211,7 +211,7 @@ BOOL PostMessageA(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     (void)wp; (void)lp;
     if (msg != WM_CLOSE || !IsWindow(h))
         return FALSE;
-    if (bw_remote_is_window(h))          /* the game's Quit: the host ends the session */
+    if (bw_remote_is_window(h))          /* Quit Game: the host ends the game (BW_RM_QUIT) */
         return bw_remote_send(BW_RM_QUIT, 0, 0, 0, 0);
     memset(&ev, 0, sizeof ev);
     ev.type = SDL_QUIT;

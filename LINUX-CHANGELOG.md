@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Quit Game in the main menu goes back to the launcher instead of closing it.
+
 ## [linux-v0.3.3.1] - 2026-12-30
 
 Built on upstream v0.3.3, like linux-v0.3.3.
