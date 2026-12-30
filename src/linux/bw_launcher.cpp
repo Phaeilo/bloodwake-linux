@@ -734,21 +734,26 @@ int value_row(const char *id, const char *label, const char *value, float w, flo
     if (f)
         focus_bar(x, y, w, h, 0);
     text(f ? g->bold : g->body, 20, x + 26, cy, fg, label);
-    auto tri = [&](float X, float d) {
-        g->dl->AddTriangleFilled(P(X + d * 4, cy), P(X - d * 4, cy - 6), P(X - d * 4, cy + 6), vc);
+    // One right edge R for every value: a check box's side, a chevron's
+    // tip, a picker's text (right-justified). The focused picker makes room
+    // for its arrows: the right one's tip at R, the text 10 px inside each.
+    float R = vr + 6;
+    ImFont *vf = f ? g->bold : g->body;
+    auto arrow = [&](float tip, float d) {   // tip at `tip`, pointing d (+1 right)
+        g->dl->AddTriangleFilled(P(tip, cy), P(tip - d * 8, cy - 6), P(tip - d * 8, cy + 6), vc);
     };
-    if (check >= 0) {
-        check_box(vr + 6, cy, check != 0, f, a);
-    } else if (sub) {
-        tri(vr + 2, 1);
-        text(f ? g->bold : g->body, 19, vr - 14, cy, vc, value, 2);
+    if (check >= 0)
+        check_box(R, cy, check != 0, f, a);
+    else if (sub) {
+        arrow(R, 1);
+        text(vf, 19, R - 18, cy, vc, value, 2);
     } else if (f) {
-        float vw = measure(g->bold, 19, value).x;
-        tri(vr + 2, 1);
-        text(g->bold, 19, vr - 14, cy, vc, value, 2);
-        tri(vr - 26 - vw, -1);
+        float vw = measure(vf, 19, value).x;
+        arrow(R, 1);
+        text(vf, 19, R - 18, cy, vc, value, 2);
+        arrow(R - 18 - vw - 18, -1);
     } else
-        text(g->body, 19, vr - 14, cy, vc, value, 2);
+        text(vf, 19, R, cy, vc, value, 2);
     return step;
 }
 
