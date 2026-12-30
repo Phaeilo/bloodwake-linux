@@ -515,12 +515,12 @@ static void state_reached(int boot)
     logf_host("\n=== [HOST] boot %d reached the title (or its mission) ===\n", boot);
     if (s_boot_unboxed) {
         /* It started only without its sandbox: off from now on, as the
-         * player can see (and undo) in Settings > System > Sandbox. */
+         * player can see (and undo) in Settings > Launcher > Sandbox. */
         s_sandbox_off_now = bw_sandbox_turn_off();
         logf_host("=== [HOST] the game started only without its sandbox: Sandbox %s ===\n",
                   s_sandbox_off_now ? "is off in the settings now" : "stays on (no settings file)");
         printf("The game started only without its sandbox%s.\n",
-               s_sandbox_off_now ? ": it is off from now on (Settings > System > Sandbox)" : "");
+               s_sandbox_off_now ? ": it is off from now on (Settings > Launcher > Sandbox)" : "");
         fflush(stdout);
     }
     if (!s_state[0] || !n)
@@ -2121,7 +2121,7 @@ int bw_host_main(void)
         s_play_safe = 0;                    /* safe mode is for one game */
         if (s_sandbox_off_now && launcher && r != GAME_QUIT) {
             snprintf(note, sizeof note, "The game started only without its sandbox, so it is off "
-                     "now: Settings > System > Sandbox.");
+                     "now: Settings > Launcher > Sandbox.");
             s_sandbox_off_now = 0;
         }
         if (r == GAME_QUIT)

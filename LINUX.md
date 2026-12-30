@@ -33,6 +33,13 @@ host before the game and after it. Its settings list is built from the game's
 own table (`src/bw_settings.c`), its keys list from `src/bw_keys.c`; it writes
 `settings.ini`, which the game reads.
 
+- **Its own settings** (the Launcher tab, `src/linux/bw_settings_linux.inc`):
+  the menu music (the game's `music/Screens.wav`) and the menu sounds (from
+  `audio/screensounds_english.pak`), both read from the disc and mixed into
+  the host's sound (`src/linux/bw_launcher_sound.c`); the background (by the
+  clock, or night, dawn, day or dusk); and the sandbox. F3 flips the music and
+  F2 steps the background, both saved like the rows. `BW_LAUNCHER_SOUND=0`
+  silences the launcher whatever the settings say.
 - **Compiling shaders** (`src/linux/bw_warmup.c`): upstream's warm-up scenes,
   played as hidden boots before a game when the settings the pixel shaders
   depend on have no record in the shader cache (`warmup.ini`). B or Esc skips
@@ -60,7 +67,7 @@ own table (`src/bw_settings.c`), its keys list from `src/bw_keys.c`; it writes
   variables. What the kernel lacks is left out and logged (`[SANDBOX]`
   lines). A boot that stops before the title gets
   one more try without its sandbox; if that reaches the title, Settings >
-  System > Sandbox is turned off and the launcher says so. `--no-sandbox` or
+  Launcher > Sandbox is turned off and the launcher says so. `--no-sandbox` or
   `BW_SANDBOX=0` turns it off, `BW_SANDBOX=1` forces it;
   `BW_SANDBOX_RO`/`BW_SANDBOX_RW` add folders; `BW_TEST_SANDBOX=1` logs what it
   refuses, `=fail` tests the fallback.

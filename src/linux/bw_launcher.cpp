@@ -151,10 +151,9 @@ struct State {
     std::string group;                    // SCR_GROUP: the tab shown
     int group_entry = 0;                  // its entry's row in the settings list
     bw_look look;                         // this frame's colours (bw_scene_look)
-    int time_mode = -1;                   // F2: -1 the clock, else a BW_TIME_*
+    int time_mode = -1;                   // [launcher] background: -1 the clock, else a BW_TIME_*
     double time_note_t = -10;             // when F2 was last pressed (its label shows a while)
     bool music_note = false;              // the label is F3's (the music), not F2's
-    bool music_muted = false;             // F3
     Screen snd_screen = SCR_MENU;         // the UI sounds: the screen and focused row last frame
     int snd_focus = 0;
     int snd_quiet = 2;                    // frames to settle (a new screen's focus) before sounds
@@ -1333,6 +1332,36 @@ void ui_sounds()
         bw_lsound_play(BW_LSND_GO);
 }
 
+// A launcher setting's row: on (a check box's), or its value.
+bool row_on(const char *id)
+{
+    int i = find_row(id);
+    return i < 0 || !strcmp(g->rows[i].r.opt[g->rows[i].val].value, "on");
+}
+
+// F2 and F3 change the settings they show, as their rows would (saved).
+void row_set(const char *id, const char *v)
+{
+    if (find_row(id) >= 0) {
+        set_value(id, v);
+        g->dirty = true;
+    }
+}
+
+// The launcher's own settings, each frame: the music, the sounds, and the
+// background ([launcher] background: the clock, or one time of day).
+void launcher_settings()
+{
+    bw_lsound_set(row_on("launcher.music"), row_on("launcher.sounds"));
+    int i = find_row("launcher.background"), was = g->time_mode;
+    g->time_mode = -1;
+    for (int t = 0; i >= 0 && t < BW_TIMES; t++)
+        if (!strcmp(g->rows[i].r.opt[g->rows[i].val].value, bw_scene_time_name(t)))
+            g->time_mode = t;
+    if (g->time_mode != was)
+        g->hour_t = -1;                   // back to the clock: read it now
+}
+
 // F2's label, top right, for a moment: which time of day shows.
 void time_note()
 {
@@ -1342,7 +1371,7 @@ void time_note()
     float a = t < 1.5 ? 1 : (float)(1 - (t - 1.5) / 0.5);
     char s[64];
     if (g->music_note)
-        snprintf(s, sizeof s, "Music: %s", g->music_muted ? "off" : "on");
+        snprintf(s, sizeof s, "Menu music: %s", row_on("launcher.music") ? "on" : "off");
     else if (g->time_mode < 0)
         snprintf(s, sizeof s, "Time of day: the clock");
     else {
@@ -1538,17 +1567,21 @@ extern "C" int bw_launcher_frame(void)
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground
                      | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
     g->dl = ImGui::GetWindowDrawList();
-    if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {   // the time of day: clock, night .. dusk
-        g->time_mode = g->time_mode + 1 >= BW_TIMES ? -1 : g->time_mode + 1;
+    launcher_settings();
+    if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {   // the background: clock, night .. dusk
+        int t = g->time_mode + 1 >= BW_TIMES ? -1 : g->time_mode + 1;
+        row_set("launcher.background", t < 0 ? "clock" : bw_scene_time_name(t));
         g->time_note_t = ImGui::GetTime();
+        g->music_note = false;
         g->hour_t = -1;
+        launcher_settings();
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {   // the music off or on (experimental)
-        g->music_muted = bw_lsound_toggle_music() != 0;
+    if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {   // the menu music off or on
+        row_set("launcher.music", row_on("launcher.music") ? "off" : "on");
         g->music_note = true;
         g->time_note_t = ImGui::GetTime();
-    } else if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
-        g->music_note = false;
+        launcher_settings();
+    }
     if (g->time_mode >= 0)
         g->hour = bw_scene_time_hour(g->time_mode);
     else if (ImGui::GetTime() - g->hour_t >= 30 || g->hour_t < 0) {

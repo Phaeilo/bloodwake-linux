@@ -5,7 +5,30 @@
 /* Linux's own rows after the table's, in the same form; bw_settings_apply
  * never sees them (their readers are Linux's: [linux] sandbox, bw_sandbox.c). */
 static const BwSetting s_linux_set[] = {
-    { "System", "linux", "sandbox", "Sandbox",
+    /* The launcher screen's own (bw_launcher.cpp; F3 flips the music, F2
+     * steps the background, both saved here). */
+    { "Launcher", "launcher", "music", "Menu music",
+      "The game's front-end music while the launcher is up. F3 turns it off or on too.",
+      "on", "all",
+      { { "on", "On", "" },
+        { "off", "Off", "" } },
+      "check" },
+    { "Launcher", "launcher", "sounds", "Menu sounds",
+      "The game's own menu sounds when you move, choose and go back on the launcher.",
+      "on", "all",
+      { { "on", "On", "" },
+        { "off", "Off", "" } },
+      "check" },
+    { "Launcher", "launcher", "background", "Background",
+      "The sea behind the launcher: by the time of day on this computer's clock, or "
+      "always one of them. F2 steps through them too.",
+      "clock", "all",
+      { { "clock", "By the clock", "" },
+        { "night", "Night", "" },
+        { "dawn", "Dawn", "" },
+        { "day", "Day", "" },
+        { "dusk", "Dusk", "" } } },
+    { "Launcher", "linux", "sandbox", "Sandbox",
       "Keeps the game to its disc, its own folders and the graphics card: no other files, "
       "no network. If the game doesn't start with it, it is turned off by itself. "
       "A change counts from the next game.",

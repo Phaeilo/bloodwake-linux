@@ -26,7 +26,8 @@ static int s_rate;
 
 /* From the launcher's thread to the sound thread. */
 static int s_music_on;          /* atomic: fade in (1) or out (0) */
-static int s_music_muted;       /* atomic: F3 */
+static int s_music_muted;       /* atomic: [launcher] music = off */
+static int s_sfx_muted;         /* atomic: [launcher] sounds = off */
 static unsigned s_pending;      /* atomic: BW_LSND_* bits to start */
 
 /* The sound thread's own. */
@@ -189,14 +190,15 @@ void bw_lsound_stop(void)
     __atomic_store_n(&s_music_on, 0, __ATOMIC_RELEASE);
 }
 
-int bw_lsound_toggle_music(void)
+void bw_lsound_set(int music, int sounds)
 {
-    return __atomic_xor_fetch(&s_music_muted, 1, __ATOMIC_ACQ_REL);
+    __atomic_store_n(&s_music_muted, !music, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_sfx_muted, !sounds, __ATOMIC_RELEASE);
 }
 
 void bw_lsound_play(int id)
 {
-    if (id >= 0 && id < BW_LSND_COUNT && s_loading)
+    if (id >= 0 && id < BW_LSND_COUNT && s_loading && !__atomic_load_n(&s_sfx_muted, __ATOMIC_ACQUIRE))
         __atomic_or_fetch(&s_pending, 1u << id, __ATOMIC_ACQ_REL);
 }
 

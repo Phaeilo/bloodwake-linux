@@ -13,7 +13,7 @@
  * window, sound and input are the host's, over the socket pair it inherits.
  * A boot's sandbox nests inside the host's.
  *
- *   BW_SANDBOX=0 (or --no-sandbox): none. Settings > System > Sandbox: off
+ *   BW_SANDBOX=0 (or --no-sandbox): none. Settings > Launcher > Sandbox: off
  *   too; the play host turns it off by itself when a game starts only
  *   without it (bw_host_linux.c: one more try without, after a boot that
  *   didn't reach the title).
@@ -35,7 +35,7 @@ enum bw_sandbox_kind {
 void bw_sandbox_apply(enum bw_sandbox_kind kind);
 
 /* 1 unless BW_SANDBOX=0 or the settings file's [linux] sandbox = off (the
- * launcher's Settings > System > Sandbox). BW_SANDBOX=1: on, whatever the file. */
+ * launcher's Settings > Launcher > Sandbox). BW_SANDBOX=1: on, whatever the file. */
 int bw_sandbox_wanted(void);
 
 /* The automatic fallback: [linux] sandbox = off into the settings file (a

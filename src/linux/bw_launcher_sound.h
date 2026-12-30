@@ -1,12 +1,13 @@
 /* bw_launcher_sound.h - the launcher screen's music and UI sounds
- * (launcher-audio branch, experimental).
+ * (the Launcher tab's Menu music and Menu sounds).
  *
  * The game's own front-end sounds from the disc: music/Screens.wav loops
  * while the screen is up, and the navigation sounds come from
  * audio/screensounds_english.pak (WAVs in a "spak": Up, Down, Select, Back,
  * GoToGame, SliderBead, ...). Mixed into the host's sound output (on a
- * game's while it fades out; bw_host_linux.c). BW_LAUNCHER_SOUND=0
- * turns it off. */
+ * game's while it fades out; bw_host_linux.c). The launcher's settings
+ * [launcher] music and sounds turn each off (bw_lsound_set);
+ * BW_LAUNCHER_SOUND=0 turns both off whatever they say. */
 #ifndef BW_LAUNCHER_SOUND_H
 #define BW_LAUNCHER_SOUND_H
 
@@ -34,9 +35,9 @@ void bw_lsound_start(int rate);
 /* Fades the music out (the screen closes); sounds still playing finish. */
 void bw_lsound_stop(void);
 
-/* F3 on the screen: the music off or on again (the UI sounds stay). Returns
- * 1 when it is muted now. */
-int bw_lsound_toggle_music(void);
+/* The settings: the music, the UI sounds (1 on, 0 off). Any time, from the
+ * screen's thread; the music fades as on stop. */
+void bw_lsound_set(int music, int sounds);
 
 /* Plays one of BW_LSND_* (again from its start if it is playing). */
 void bw_lsound_play(int id);
