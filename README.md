@@ -9,10 +9,11 @@ the static recompilation of Blood Wake (Xbox, 2001).
 
 - Native: DXVK on Vulkan, SDL2 sound and controllers
 - A launcher in the game window, made for controllers: settings, key
-  rebinding, cheats
+  rebinding, cheats, the game's own menu music
 - One AppImage, disc included, for distros from 2022 on (SteamOS, Bazzite,
   Fedora, Arch, Ubuntu 22.04 and later)
 - Sandboxed where the kernel allows: no access to your files or the network
+- Settings, saves, caches and logs in the XDG base directories
 - Built in a container: podman or docker, one command, nothing to install
 - Upstream's own features: both editions, Remastered's graphics and fixes,
   every setting, shader warm-up, safe mode
@@ -21,7 +22,8 @@ the static recompilation of Blood Wake (Xbox, 2001).
 
 - HDR and wide gamut
 - VSync off (the window always syncs, without capping the game)
-- Bug-report zip (attach `~/.local/state/bloodwake/play.log`)
+- Bug-report zip (attach `play.log` and `host.log` from
+  `~/.local/state/bloodwake`)
 - Windows Setup (use `build.sh`)
 - Upstream's launcher (replaced by the in-game one)
 
@@ -49,7 +51,8 @@ The package holds code translated from your disc: keep it to yourself.
 - Blood Wake is by Stormfront Studios, published by Microsoft Game Studios.
   Credits: [CREDITS.md](CREDITS.md); licences: [NOTICE.md](NOTICE.md) and, for
   the Linux parts, [LINUX.md](LINUX.md#third-party-parts).
-- How it works, where its files go, how this fork follows upstream:
+- What changed in each release: [LINUX-CHANGELOG.md](LINUX-CHANGELOG.md).
+- How it works, where its files go, how it sits on upstream's code:
   [LINUX.md](LINUX.md). Upstream's `docs/` and `CONTRIBUTING.md` describe
   the Windows build.
 - Questions and bug reports about the Linux port: open an issue here, not

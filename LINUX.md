@@ -137,8 +137,9 @@ A package carries every one of these licences in `usr/share/bloodwake/licenses`.
 
 ## Tracking upstream
 
-This fork is never merged into upstream (Windows-only); it is rebased onto
-upstream's releases. To keep that cheap:
+This fork is never merged into upstream (Windows-only). A port release is a
+short series of commits on one upstream release, `linux-v0.3.3` on `v0.3.3`.
+To keep moving it onto a newer release cheap:
 
 - **Upstream's files stay as they are**, but for short hooks, all of them in
   one commit (the first of the series): `CMakeLists.txt` includes
@@ -163,7 +164,10 @@ upstream's releases. To keep that cheap:
 
 The branch is a short series by topic: the hooks in upstream's files, the
 compat layer and toolkit patches, the game on Linux, the play host, the
-launcher screen, the documents, the build. Onto a new release:
+launcher screen, the documents, the build. Changes after a published
+release go on top as commits of their own (a published release's history
+isn't rewritten); they are listed in [LINUX-CHANGELOG.md](LINUX-CHANGELOG.md).
+Onto a new release:
 
 ```
 git rebase --onto <release> <old base> linux-port   # conflicts: the hooks, README.md
@@ -174,6 +178,8 @@ then build, and run a boot to the title. With `git config rerere.enabled true`
 a conflict resolved once is resolved again by itself. A new release may pin
 another toolkit commit: `build.sh` fetches it by itself.
 
-The port's releases are tagged after upstream's, with a prefix: `linux-v0.3.3`
-is the port of `v0.3.3`. The version a build names itself with is
-`git describe` of those tags (`linux-v0.3.3-2-g<commit>` between releases).
+A port release is tagged with the upstream release it's built on, with a
+prefix: `linux-v0.3.3` is built on `v0.3.3`, and further port releases on the
+same upstream release add a number: `linux-v0.3.3.1`, `linux-v0.3.3.2`. The
+version a build names itself with is `git describe` of those tags
+(`linux-v0.3.3.1-2-g<commit>` between releases).
