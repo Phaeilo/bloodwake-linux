@@ -1,0 +1,146 @@
+# The Linux build's toolchain (linux-port branch), for build.sh.
+#
+# Ubuntu 22.04 (glibc 2.35), so what it builds runs on the gaming distros of
+# 2022 onwards: SteamOS, Bazzite and Fedora, Arch and its kin, Ubuntu 22.04 and
+# later, Mint 21 and later, Pop!_OS, Debian 12. Built once, with network;
+# every build in it runs offline. Every download is pinned (tag or commit,
+# and SHA-256 where it is a file).
+#
+#   build context: the repository's tools/ folder (requirements.txt)
+#
+# What it holds, under /opt/bw: SDL2 (what the AppImage bundles: newer than
+# any distro's own, and the same everywhere), DXVK-native (D3D11 and DXGI on
+# Vulkan), vkd3d (D3DCompile), Dear ImGui's source (the launcher), the
+# AppImage runtime; and Python 3.13 with the pipeline's packages (/opt/py).
+FROM docker.io/library/ubuntu:22.04
+
+ARG SDL2_VERSION=2.32.10
+ARG SDL2_SHA256=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+ARG IMGUI_VERSION=1.92.5
+ARG IMGUI_SHA256=0eb50fe9aeba1a51f96b5843c7f630a32ed2e9362d693c61b87e4fa870cf826d
+ARG DXVK_TAG=v3.2.1
+ARG DXVK_COMMIT=83247ae03db742faee609d31619a86dcdbfe0a3e
+ARG VULKAN_HEADERS_TAG=v1.4.363
+ARG VULKAN_HEADERS_COMMIT=6802bb4733b63ed5efd3adb308a6c885ef180ea1
+ARG VKD3D_COMMIT=3d463080636327108bfed063deb0e3dc80181362
+ARG RUNTIME_TAG=20251108
+ARG RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+ARG RUNTIME_LICENSE_SHA256=aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1
+ARG UV_VERSION=0.14.0
+ARG MESON_VERSION=1.9.1
+ARG UV_SHA256=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+
+ENV DEBIAN_FRONTEND=noninteractive
+# (libssl-dev and libepoxy-dev: the toolkit's CMake asks for them; the game
+# links neither.)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils file patch \
+        gcc-12 g++-12 make cmake ninja-build pkg-config glslang-tools \
+        autoconf automake libtool bison flex wine64-tools \
+        libvulkan-dev spirv-headers \
+        libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev \
+        libxss-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+        libdecor-0-dev libegl-dev libgles-dev libgl-dev libdrm-dev libgbm-dev \
+        libpulse-dev libpipewire-0.3-dev libasound2-dev libudev-dev libdbus-1-dev \
+        libssl-dev libepoxy-dev \
+        squashfs-tools zstd patchelf \
+    && rm -rf /var/lib/apt/lists/* \
+    && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 100 \
+    && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-12 100 \
+    && update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-12 100 \
+    && update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-12 100
+
+# Python 3.13 (the pipeline's; Ubuntu 22.04 has 3.10) with tools/requirements.txt,
+# and meson 1.x (DXVK's subprojects need it; Ubuntu 22.04 has 0.61).
+COPY requirements.txt /tmp/requirements.txt
+ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_NO_CACHE=1
+RUN curl -fsSLo uv.tar.gz \
+        https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz \
+    && echo "${UV_SHA256}  uv.tar.gz" | sha256sum -c - \
+    && tar xf uv.tar.gz --strip-components=1 -C /usr/local/bin \
+    && uv venv --quiet --python 3.13 /opt/py \
+    && uv pip install --quiet --python /opt/py/bin/python -r /tmp/requirements.txt \
+    && uv pip install --quiet --python /opt/py/bin/python meson==${MESON_VERSION} \
+    && chmod -R a+rX /opt/uv-python /opt/py \
+    && rm -rf /tmp/src/* /tmp/requirements.txt
+ENV PATH=/opt/py/bin:$PATH
+
+ENV PKG_CONFIG_PATH=/opt/bw/lib/pkgconfig:/opt/bw/lib/x86_64-linux-gnu/pkgconfig:/opt/bw/lib64/pkgconfig
+WORKDIR /tmp/src
+
+# SDL2: every video and sound back end, each loaded at run time (dlopen), so
+# a PC without Wayland or PipeWire still starts.
+RUN curl -fsSLo sdl2.tar.gz \
+        https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_VERSION}/SDL2-${SDL2_VERSION}.tar.gz \
+    && echo "${SDL2_SHA256}  sdl2.tar.gz" | sha256sum -c - \
+    && tar xf sdl2.tar.gz \
+    && cmake -S SDL2-${SDL2_VERSION} -B sdl2-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/bw -DCMAKE_INSTALL_LIBDIR=lib \
+        -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF \
+        -DSDL_X11=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_LIBDECOR=ON -DSDL_KMSDRM=OFF \
+        -DSDL_PULSEAUDIO=ON -DSDL_PIPEWIRE=ON -DSDL_ALSA=ON -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
+    && ninja -C sdl2-build install \
+    && install -Dm644 SDL2-${SDL2_VERSION}/LICENSE.txt /opt/bw/share/licenses/SDL2/LICENSE.txt \
+    && rm -rf /tmp/src/*
+
+# DXVK-native 3.2.1 (later ones assert on vkd3d's bytecode in dxbc-spirv),
+# its C++ runtime linked in, with one patch: its device can export images as
+# dma-bufs, for the play host's shared frames (src/linux/bw_remote_dmabuf.c).
+COPY linux/patches/dxvk-dmabuf-export.patch /tmp/patches/
+RUN git clone --quiet --branch ${DXVK_TAG} --depth 1 --recurse-submodules --shallow-submodules \
+        https://github.com/doitsujin/dxvk.git dxvk \
+    && test "$(git -C dxvk rev-parse HEAD)" = "${DXVK_COMMIT}" \
+    && patch -d dxvk -p1 --quiet < /tmp/patches/dxvk-dmabuf-export.patch \
+    && LDFLAGS="-static-libstdc++ -static-libgcc" \
+       meson setup dxvk-build dxvk --buildtype=release --prefix=/opt/bw --libdir=lib \
+        -Denable_d3d8=false -Denable_d3d9=false -Denable_d3d10=false \
+        -Dnative_sdl2=enabled -Dnative_glfw=disabled -Dnative_sdl3=disabled \
+    && ninja -C dxvk-build install \
+    && install -Dm644 dxvk/LICENSE /opt/bw/share/licenses/DXVK/LICENSE \
+    && install -Dm644 dxvk/subprojects/libdisplay-info/LICENSE \
+        /opt/bw/share/licenses/libdisplay-info/LICENSE \
+    && install -Dm644 dxvk/subprojects/dxbc-spirv/LICENSE /opt/bw/share/licenses/dxbc-spirv/LICENSE \
+    && rm -rf /tmp/src/*
+
+# vkd3d at the commit the port was made with (D3DCompile's HLSL). Its
+# configure wants perl's JSON and Vulkan headers newer than Ubuntu 22.04's
+# (the version DXVK 3.2.1 carries; headers only, for the build).
+RUN apt-get update && apt-get install -y --no-install-recommends libjson-perl \
+    && rm -rf /var/lib/apt/lists/* \
+    && git clone --quiet --branch ${VULKAN_HEADERS_TAG} --depth 1 \
+        https://github.com/KhronosGroup/Vulkan-Headers.git vulkan-headers \
+    && test "$(git -C vulkan-headers rev-parse HEAD)" = "${VULKAN_HEADERS_COMMIT}" \
+    && cmake -S vulkan-headers -B vulkan-headers-build -DCMAKE_INSTALL_PREFIX=/opt/bw \
+    && cmake --install vulkan-headers-build \
+    && git clone --quiet https://gitlab.winehq.org/wine/vkd3d.git vkd3d \
+    && git -C vkd3d checkout --quiet ${VKD3D_COMMIT} \
+    && cd vkd3d && ./autogen.sh \
+    && ./configure --prefix=/opt/bw --libdir=/opt/bw/lib --disable-tests --disable-doxygen-doc \
+        CPPFLAGS=-I/opt/bw/include \
+        WIDL="$(command -v widl || find /usr/lib /usr/bin -name widl -type f | head -1)" \
+    && make -j"$(nproc)" install \
+    && install -Dm644 COPYING /opt/bw/share/licenses/vkd3d/COPYING \
+    && install -Dm644 AUTHORS /opt/bw/share/licenses/vkd3d/AUTHORS \
+    && rm -rf /tmp/src/*
+
+# Dear ImGui's source (the build compiles it: FETCHCONTENT_SOURCE_DIR_IMGUI).
+RUN curl -fsSLo imgui.tar.gz https://github.com/ocornut/imgui/archive/refs/tags/v${IMGUI_VERSION}.tar.gz \
+    && echo "${IMGUI_SHA256}  imgui.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt/bw/src && tar xf imgui.tar.gz -C /opt/bw/src \
+    && mv /opt/bw/src/imgui-${IMGUI_VERSION} /opt/bw/src/imgui \
+    && install -Dm644 /opt/bw/src/imgui/LICENSE.txt /opt/bw/share/licenses/DearImGui/LICENSE.txt \
+    && rm -rf /tmp/src/*
+
+# The AppImage runtime (type 2, static: no libfuse2 needed on the player's PC).
+RUN mkdir -p /opt/bw/appimage \
+    && curl -fsSLo /opt/bw/appimage/runtime-x86_64 \
+        https://github.com/AppImage/type2-runtime/releases/download/${RUNTIME_TAG}/runtime-x86_64 \
+    && echo "${RUNTIME_SHA256}  /opt/bw/appimage/runtime-x86_64" | sha256sum -c - \
+    && install -d -m755 /opt/bw/share/licenses/AppImage-runtime \
+    && curl -fsSLo /opt/bw/share/licenses/AppImage-runtime/LICENSE \
+        https://raw.githubusercontent.com/AppImage/type2-runtime/${RUNTIME_TAG}/LICENSE \
+    && echo "${RUNTIME_LICENSE_SHA256}  /opt/bw/share/licenses/AppImage-runtime/LICENSE" | sha256sum -c - \
+    && chmod -R a+rX /opt/bw/share/licenses
+
+
+WORKDIR /

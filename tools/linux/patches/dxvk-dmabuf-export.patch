@@ -1,0 +1,92 @@
+diff --git a/src/dxvk/dxvk_platform_exts.cpp b/src/dxvk/dxvk_platform_exts.cpp
+index 9f1ebbb..9ef764f 100644
+--- a/src/dxvk/dxvk_platform_exts.cpp
++++ b/src/dxvk/dxvk_platform_exts.cpp
+@@ -1,6 +1,9 @@
+ #include "dxvk_platform_exts.h"
++#include "dxvk_instance.h"
+ #include "../wsi/wsi_platform.h"
+ 
++#include <cstring>
++
+ namespace dxvk {
+ 
+   DxvkPlatformExts DxvkPlatformExts::s_instance;
+@@ -23,6 +26,8 @@ namespace dxvk {
+ 
+   DxvkExtensionList DxvkPlatformExts::getDeviceExtensions(
+           uint32_t      adapterId) {
++    if (adapterId < m_deviceExtensions.size())
++      return m_deviceExtensions[adapterId];
+     return DxvkExtensionList();
+   }
+ 
+@@ -34,7 +39,43 @@ namespace dxvk {
+ 
+   void DxvkPlatformExts::initDeviceExtensions(
+     const DxvkInstance* instance) {
+-
++#ifndef _WIN32
++    // Exporting an image's memory as a dma-buf, for a process that shows
++    // what another one draws: enabled where the device supports all three.
++    static const char* const wanted[] = {
++      VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
++      VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
++      VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
++    };
++
++    m_deviceExtensions.clear();
++
++    for (uint32_t i = 0; instance->enumAdapters(i) != nullptr; i++) {
++      VkPhysicalDevice adapter = instance->enumAdapters(i)->handle();
++      uint32_t count = 0u;
++      DxvkExtensionList list;
++
++      if (instance->vki()->vkEnumerateDeviceExtensionProperties(adapter, nullptr, &count, nullptr) == VK_SUCCESS) {
++        std::vector<VkExtensionProperties> have(count);
++
++        if (instance->vki()->vkEnumerateDeviceExtensionProperties(adapter, nullptr, &count, have.data()) == VK_SUCCESS) {
++          for (const char* name : wanted) {
++            for (uint32_t j = 0; j < count; j++) {
++              if (!std::strcmp(have[j].extensionName, name)) {
++                list.push_back(vk::makeExtension(name));
++                break;
++              }
++            }
++          }
++        }
++      }
++
++      if (list.size() != sizeof(wanted) / sizeof(wanted[0]))
++        list.clear();
++
++      m_deviceExtensions.push_back(std::move(list));
++    }
++#endif
+   }
+ 
+ }
+diff --git a/src/dxvk/dxvk_platform_exts.h b/src/dxvk/dxvk_platform_exts.h
+index 53065fc..713f15b 100644
+--- a/src/dxvk/dxvk_platform_exts.h
++++ b/src/dxvk/dxvk_platform_exts.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <vector>
++
+ #include "dxvk_extension_provider.h"
+ 
+ namespace dxvk {
+@@ -21,6 +23,11 @@ namespace dxvk {
+       const DxvkInstance* instance);
+ 
+     static DxvkPlatformExts s_instance;
++
++  private:
++
++    // Per adapter: the dma-buf export extensions it supports (not Windows)
++    std::vector<DxvkExtensionList> m_deviceExtensions;
+   };
+ 
+ }
