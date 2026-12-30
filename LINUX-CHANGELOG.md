@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The launcher's background follows the sun: dawn and dusk come at sunrise
+  and sunset for your time zone, all year.
+
 ### Fixed
 
 - Quit Game in the main menu goes back to the launcher instead of closing it.

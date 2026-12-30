@@ -185,7 +185,8 @@ function(_bw_linux_finish)
         src/linux/bw_warmup.c           # the graphics warm-up's scenes and record (bw_warmup.h)
         src/linux/bw_launcher.cpp       # the launcher screen in the play host (bw_launcher.h)
         src/linux/bw_launcher_scene.cpp # its background and colours by the time of day
-        src/linux/bw_launcher_sound.c   # its music and UI sounds, from the disc (experimental)
+        src/linux/bw_launcher_sound.c   # its music and UI sounds, from the disc
+        src/linux/bw_launcher_sun.c     # its background by the sun, from the time zone
         src/linux/bw_build_info.c       # what this build is: --version, the logs (bw_build_info.h)
         ${BW_FONTS_C})                  # its fonts, embedded (above)
     # The build's facts (src/linux/build_info.cmake), rewritten on every build

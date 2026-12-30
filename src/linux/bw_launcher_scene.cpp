@@ -1,5 +1,6 @@
 // bw_launcher_scene.cpp - the launcher screen's sea (bw_launcher_scene.h).
 #include "bw_launcher_scene.h"
+#include "bw_launcher_sun.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -136,10 +137,7 @@ double bw_scene_hour(void)
         if (end != v && h >= 0 && h <= 24)
             return h;
     }
-    time_t now = time(nullptr);
-    struct tm tm;
-    localtime_r(&now, &tm);
-    return tm.tm_hour + tm.tm_min / 60.0 + tm.tm_sec / 3600.0;
+    return bw_sun_hour_now();             // by the sun at this place (bw_launcher_sun.h)
 }
 
 void bw_scene_draw(ImDrawList *dl, float s, float w, float h, const bw_look &L, double t,

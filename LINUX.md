@@ -37,7 +37,10 @@ own table (`src/bw_settings.c`), its keys list from `src/bw_keys.c`; it writes
   the menu music (the game's `music/Screens.wav`) and the menu sounds (from
   `audio/screensounds_english.pak`), both read from the disc and mixed into
   the host's sound (`src/linux/bw_launcher_sound.c`); the background (by the
-  clock, or night, dawn, day or dusk); and the sandbox. F3 flips the music and
+  sun, or night, dawn, day or dusk); and the sandbox. By the sun, dawn and
+  dusk follow sunrise and sunset at the time zone's city
+  (`src/linux/bw_launcher_sun.c`, from tzdata's `zone1970.tab`);
+  `BW_LAUNCHER_LATLON=<lat>,<lon>` sets the place. F3 flips the music and
   F2 steps the background, both saved like the rows. `BW_LAUNCHER_SOUND=0`
   silences the launcher whatever the settings say.
 - **Compiling shaders** (`src/linux/bw_warmup.c`): upstream's warm-up scenes,

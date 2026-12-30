@@ -1378,7 +1378,7 @@ void time_note()
     if (g->music_note)
         snprintf(s, sizeof s, "Menu music: %s", row_on("launcher.music") ? "on" : "off");
     else if (g->time_mode < 0)
-        snprintf(s, sizeof s, "Time of day: the clock");
+        snprintf(s, sizeof s, "Time of day: by the sun");
     else {
         const char *n = bw_scene_time_name(g->time_mode);
         snprintf(s, sizeof s, "Time of day: %c%s", n[0] - 32, n + 1);

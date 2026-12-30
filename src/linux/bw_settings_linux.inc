@@ -20,10 +20,11 @@ static const BwSetting s_linux_set[] = {
         { "off", "Off", "" } },
       "check" },
     { "Launcher", "launcher", "background", "Background",
-      "The sea behind the launcher: by the time of day on this computer's clock, or "
-      "always one of them. F2 steps through them too.",
+      "The sea behind the launcher: by where the sun is now in your time zone, so "
+      "dawn and dusk come at sunrise and sunset, or always one time of day. F2 "
+      "steps through them too.",
       "clock", "all",
-      { { "clock", "By the clock", "" },
+      { { "clock", "By the sun", "" },
         { "night", "Night", "" },
         { "dawn", "Dawn", "" },
         { "day", "Day", "" },
