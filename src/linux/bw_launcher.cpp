@@ -32,6 +32,7 @@ extern "C" {
 #include "bw_keys_table.h"
 }
 #include "bw_launcher_scene.h"
+#include "bw_launcher_sound.h"
 extern "C" {
 extern int xbox_InputSdlKeyToVk(int sdl_keycode);     // the input layer's key codes
 extern int xbox_InputSdlButtonToVk(int sdl_button);
@@ -152,6 +153,11 @@ struct State {
     bw_look look;                         // this frame's colours (bw_scene_look)
     int time_mode = -1;                   // F2: -1 the clock, else a BW_TIME_*
     double time_note_t = -10;             // when F2 was last pressed (its label shows a while)
+    bool music_note = false;              // the label is F3's (the music), not F2's
+    bool music_muted = false;             // F3
+    Screen snd_screen = SCR_MENU;         // the UI sounds: the screen and focused row last frame
+    int snd_focus = 0;
+    int snd_quiet = 2;                    // frames to settle (a new screen's focus) before sounds
     float stick_y = 0;                    // the left stick, -1 up .. 1 down (events)
     int stick_dir = 0;                    // its direction held, and when it next repeats
     double stick_next = 0;
@@ -720,6 +726,8 @@ int value_row(const char *id, const char *label, const char *value, float w, flo
         if (pressed(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight))
             step = +1;
     }
+    if (step && !sub)
+        bw_lsound_play(BW_LSND_STEP);
     const bw_look &L = g->look;
     float x = at.x, y = at.y, cy = y + h / 2, vr = x + w - 28;
     float a = dim && !f ? 0.45f : 1.0f;   // dim: in effect only once something else is on
@@ -1097,11 +1105,14 @@ void key_row(int c)
             g->tip = g->moved + " " + g->tip;
         if (g->cap < 0) {
             if (hit)
-                g->cap = c, g->cap_add = false;
-            else if (pressed(ImGuiKey_Insert, ImGuiKey_GamepadFaceLeft)
-                     && g->keys[c].size() < BW_KEYS_PER_CONTROL)
-                g->cap = c, g->cap_add = true;
-            else if (pressed(ImGuiKey_Delete, ImGuiKey_GamepadFaceUp)) {
+                g->cap = c, g->cap_add = false, bw_lsound_play(BW_LSND_SELECT);
+            else if (pressed(ImGuiKey_Insert, ImGuiKey_GamepadFaceLeft)) {
+                if (g->keys[c].size() < BW_KEYS_PER_CONTROL)
+                    g->cap = c, g->cap_add = true, bw_lsound_play(BW_LSND_SELECT);
+                else
+                    bw_lsound_play(BW_LSND_INVALID);
+            } else if (pressed(ImGuiKey_Delete, ImGuiKey_GamepadFaceUp)) {
+                bw_lsound_play(BW_LSND_BACK);
                 g->keys[c].clear();
                 g->dirty = true;
             }
@@ -1123,6 +1134,7 @@ void action_row(const char *id, const char *label, const char *tip, void (*act)(
 {
     ImGui::SetCursorPosX(12 * g->S);
     if (value_row(id, label, "", LIST_W, ROW_H, true) > 0) {
+        bw_lsound_play(BW_LSND_SELECT);
         act();
         g->dirty = true;
     }
@@ -1302,6 +1314,25 @@ void stick_move()
     g->scroll_top = to == 0;
 }
 
+// The UI sounds for what changed this frame: the focus a row up or down,
+// another screen (deeper: Select, back: Back), Play.
+void ui_sounds()
+{
+    static const int depth[] = { 0, 1, 2, 1, 1 };   // SCR_MENU .. SCR_SAFE
+    if (g->screen != g->snd_screen) {
+        if (g->screen != SCR_WARMUP)
+            bw_lsound_play(depth[g->screen] > depth[g->snd_screen] ? BW_LSND_SELECT : BW_LSND_BACK);
+        g->snd_screen = g->screen;
+        g->snd_quiet = 2;
+    } else if (g->snd_quiet > 0 || g->countdown)
+        g->snd_quiet -= g->snd_quiet > 0;
+    else if (g->last_focus != g->snd_focus)
+        bw_lsound_play(g->last_focus < g->snd_focus ? BW_LSND_UP : BW_LSND_DOWN);
+    g->snd_focus = g->last_focus;
+    if (g->action == BW_LAUNCH_PLAY || g->action == BW_LAUNCH_PLAY_SAFE)
+        bw_lsound_play(BW_LSND_GO);
+}
+
 // F2's label, top right, for a moment: which time of day shows.
 void time_note()
 {
@@ -1310,7 +1341,9 @@ void time_note()
         return;
     float a = t < 1.5 ? 1 : (float)(1 - (t - 1.5) / 0.5);
     char s[64];
-    if (g->time_mode < 0)
+    if (g->music_note)
+        snprintf(s, sizeof s, "Music: %s", g->music_muted ? "off" : "on");
+    else if (g->time_mode < 0)
         snprintf(s, sizeof s, "Time of day: the clock");
     else {
         const char *n = bw_scene_time_name(g->time_mode);
@@ -1510,6 +1543,12 @@ extern "C" int bw_launcher_frame(void)
         g->time_note_t = ImGui::GetTime();
         g->hour_t = -1;
     }
+    if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {   // the music off or on (experimental)
+        g->music_muted = bw_lsound_toggle_music() != 0;
+        g->music_note = true;
+        g->time_note_t = ImGui::GetTime();
+    } else if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
+        g->music_note = false;
     if (g->time_mode >= 0)
         g->hour = bw_scene_time_hour(g->time_mode);
     else if (ImGui::GetTime() - g->hour_t >= 30 || g->hour_t < 0) {
@@ -1553,6 +1592,7 @@ extern "C" int bw_launcher_frame(void)
         g->countdown = false;
         go(SCR_SAFE, 0);
     }
+    ui_sounds();
 
     ImGui::Render();
     SDL_RenderSetScale(g->ren, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);

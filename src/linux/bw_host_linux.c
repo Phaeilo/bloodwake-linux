@@ -78,6 +78,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <SDL.h>
+#include "bw_launcher_sound.h"
 #include "../bw_host.h"
 #include "../bw_edition.h"
 #include "../bw_widescreen.h"
@@ -166,6 +167,7 @@ static int s_sandbox_off_now;            /* the fallback turned the setting off:
 
 /* Sound: the device's callback reads the boot's ring. */
 static SDL_AudioDeviceID s_audio;
+static int s_audio_rate = BW_RM_AUDIO_RATE;
 static struct bw_rm_shm *volatile s_audio_shm;
 static uint64_t s_audio_r;               /* where the host plays from (its own, not the boot's) */
 
@@ -238,6 +240,9 @@ static void SDLCALL audio_cb(void *ud, Uint8 *stream, int len)
     }
     if (n < want)
         memset(out + 2 * n, 0, (size_t)(want - n) * 4u);
+    /* The launcher's music and sounds (on a game's too while they fade out:
+     * Play's sound, the music's last moment). */
+    bw_lsound_mix(out, want);
     if (s_warming)                      /* read (the boot paces by it), not played */
         memset(stream, 0, (size_t)len);
 }
@@ -261,6 +266,7 @@ static void audio_open(void)
         fprintf(stderr, "[HOST] no sound device (%s)\n", SDL_GetError());
         return;
     }
+    s_audio_rate = have.freq;
     drv = SDL_GetCurrentAudioDriver();
     fprintf(stderr, "[HOST] sound: %s, %d Hz stereo 16-bit, %d-sample buffers\n",
             drv ? drv : "?", have.freq, have.samples);
@@ -1400,6 +1406,8 @@ static int launcher_loop(int countdown, const char *note)
     if (!bw_launcher_open(s_win, s_ren, countdown))
         return 1;                       /* no screen: play, as before */
     bw_launcher_note(note);
+    if (s_audio)
+        bw_lsound_start(s_audio_rate);
     SDL_ShowCursor(SDL_ENABLE);
     while (action == BW_LAUNCH_NONE && !s_quit) {
         SDL_Event ev;
@@ -1437,6 +1445,7 @@ static int launcher_loop(int countdown, const char *note)
             action = bw_launcher_frame();   /* presents with vsync: paces the loop */
     }
     bw_launcher_close();
+    bw_lsound_stop();
     black();
     s_cursor_want = -1;
     cursor_apply();
