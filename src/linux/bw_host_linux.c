@@ -1740,7 +1740,7 @@ static int run_game(const char *exe, const char *logname, const char *logfull, i
 enum { WARM_OK, WARM_FAILED, WARM_SKIP };
 
 /* The warm-up screen: its events and one frame. 1 if B or Esc skipped. */
-static int warm_frame(float frac)
+static int warm_frame(float frac, int scene, int scenes)
 {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
@@ -1771,7 +1771,7 @@ static int warm_frame(float frac)
         SDL_Delay(30);                  /* nothing to draw; vsync wouldn't pace the loop */
         return 0;
     }
-    bw_launcher_warmup(frac);
+    bw_launcher_warmup(frac, scene, scenes);
     return bw_launcher_frame() == BW_LAUNCH_SKIP;
 }
 
@@ -1864,7 +1864,7 @@ static int warm_scene(const char *exe, int nul, int i, const char *root, int *do
             pads_publish();
             if (el > sc->seconds)
                 el = sc->seconds;
-            if (warm_frame((float)(*done_s + el) / (float)total) || s_quit)
+            if (warm_frame((float)(*done_s + el) / (float)total, i + 1, bw_warm_scenes()) || s_quit)
                 result = WARM_SKIP;
             if (result == WARM_SKIP && !closing) {
                 closing = 1;

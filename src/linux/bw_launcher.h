@@ -57,8 +57,9 @@ int bw_launcher_frame(void);
 int bw_launcher_signature(char *out, int n);
 
 /* Shows (and updates) the warm-up's screen instead of the menus: how far
- * (0..1). B or Esc on it: BW_LAUNCH_SKIP. */
-void bw_launcher_warmup(float frac);
+ * (0..1, the bar) and which scene of how many (the line). B or Esc on it:
+ * BW_LAUNCH_SKIP. */
+void bw_launcher_warmup(float frac, int scene, int scenes);
 
 /* Gives the window back to the host. */
 void bw_launcher_close(void);

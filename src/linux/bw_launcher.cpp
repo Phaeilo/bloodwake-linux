@@ -170,6 +170,7 @@ struct State {
     bool stop_count = false;              // an input that stops the countdown arrived
     std::string note, tip;
     float warm_frac = 0;                  // SCR_WARMUP: how far
+    int warm_scene = 0, warm_scenes = 0;  // ... and which scene of how many
     int action = BW_LAUNCH_NONE;
 
     float S = 1, W = 1280, H = 720;       // scale, and the window in canvas units
@@ -588,30 +589,37 @@ bool pressed(ImGuiKey a, ImGuiKey b = ImGuiKey_None, ImGuiKey c = ImGuiKey_None)
     return false;
 }
 
-// The countdown, centred over the sea: what happens and how to stop it, so
-// it reads as a choice, not a loading screen. Its bar drains, as a timer's.
-float count_y() { return g->H * 0.60f; }
+// The banner: the countdown's and the warm-up's one layout, centred on the
+// screen as the menu is, on the same panel (scene()): a title, a line under
+// it, and a bar. BANNER_W is the bar's width; the panel reaches 32 past it.
+const float BANNER_W = 440, BANNER_H = 140;
+float banner_top() { return g->H / 2 - BANNER_H / 2; }
 
-void countdown_banner()
+// t: how full the bar is, 0 to 1; drain: from both ends to the middle (a
+// timer running out), else filling from the left (progress).
+void banner(const char *title, const char *line, float t, bool drain)
 {
     const bw_look &L = g->look;
+    float cx = g->W / 2, y = banner_top(), x = cx - BANNER_W / 2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    text(g->bold, 30, cx, y + 42, bw_col(L.title), title, 1);
+    text(g->body, 20, cx, y + 80, bw_col(L.accent), line, 1);
+    rect(x, y + 106, BANNER_W, 4, TRACK, 2);
+    float a = drain ? cx - BANNER_W / 2 * t : x, b = drain ? cx + BANNER_W / 2 * t : x + BANNER_W * t;
+    g->dl->AddRectFilledMultiColor(P(a, y + 106), P(b, y + 110), bw_col(L.fill_a), bw_col(L.fill_b),
+                                   bw_col(L.fill_b), bw_col(L.fill_a));
+}
+
+// The countdown: what happens and how to stop it, so it reads as a choice,
+// not a loading screen. Its bar drains, as a timer's.
+void countdown_banner()
+{
     double left = COUNTDOWN_S - (ImGui::GetTime() - g->count_t0);
     int secs = (int)ceil(left > 0 ? left : 0);
-    float t = (float)(left / COUNTDOWN_S), cx = g->W / 2, cy = count_y(), bw = 320;
-    char line[64];
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    snprintf(line, sizeof line, "Starting in %d", secs < 1 ? 1 : secs);
-    for (int k = 0; k < 8; k++) {           // the title's dark halo: readable on any sea
-        float a = k * 3.14159265f / 4;
-        text(g->bold, 40, cx + cosf(a) * HALO_R, cy + sinf(a) * HALO_R, bw_col(L.panel, HALO_A), line, 1);
-    }
-    text(g->bold, 40, cx, cy, bw_col(L.title), line, 1);
-    text(g->body, 20, cx, cy + 42, bw_col(L.accent),
-         g->pad_input ? "A plays now, B opens the menu" : "Enter plays now, Esc opens the menu", 1);
-    rect(cx - bw / 2, cy + 70, bw, 4, TRACK, 2);
-    g->dl->AddRectFilledMultiColor(P(cx - bw / 2 * t, cy + 70), P(cx + bw / 2 * t, cy + 74),
-                                   bw_col(L.fill_a), bw_col(L.fill_b), bw_col(L.fill_b),
-                                   bw_col(L.fill_a));
+    char title[64];
+    snprintf(title, sizeof title, "Starting in %d", secs < 1 ? 1 : secs);
+    banner(title, g->pad_input ? "A plays now, B opens the menu" : "Enter plays now, Esc opens the menu",
+           (float)(left / COUNTDOWN_S), true);
 }
 
 // Title and edition, bottom left.
@@ -778,7 +786,6 @@ std::vector<std::pair<std::string, int>> groups()
 // The list's frame: a child window with its own scroll (one per list, so
 // each keeps its place), the panel behind it, the scrollbar right of it.
 const float LIST_W = 620, ROW_H = 46, LIST_TOP = 64;
-const float WARM_W = 440;                 // the warm-up's progress bar
 float list_h() { return g->H - LIST_TOP - 210; }
 float list_x() { return (g->W - LIST_W) / 2; }
 float TIP_Y() { return g->H - 64 - 200 + 70; }
@@ -1193,16 +1200,16 @@ void safe()
     prompts(g->W - 56, g->H - 57, { { btn("A", "Enter"), "Select" }, { btn("B", "Esc"), "Back" } });
 }
 
-// The warm-up's screen: its title and how far; Skip.
+// The warm-up's screen: the banner, how far; Skip.
 void warmup()
 {
-    const bw_look &L = g->look;
-    float x = (g->W - WARM_W) / 2, y = g->H / 2 - 56;
-    text(g->bold, 26, g->W / 2, y + 40, bw_col(L.title), "Compiling shaders", 1);
     float t = g->warm_frac < 0 ? 0 : g->warm_frac > 1 ? 1 : g->warm_frac;
-    rect(x, y + 74, WARM_W, 4, TRACK, 2);
-    g->dl->AddRectFilledMultiColor(P(x, y + 74), P(x + WARM_W * t, y + 78), bw_col(L.fill_a),
-                                   bw_col(L.fill_b), bw_col(L.fill_b), bw_col(L.fill_a));
+    char line[64];
+    if (g->warm_scenes > 0)
+        snprintf(line, sizeof line, "Scene %d of %d", g->warm_scene, g->warm_scenes);
+    else
+        line[0] = 0;
+    banner("Compiling shaders", line, t, false);
     if (pressed(ImGuiKey_Escape, ImGuiKey_GamepadFaceRight))
         g->action = BW_LAUNCH_SKIP;
     prompts(g->W - 56, g->H - 57, { { btn("B", "Esc"), "Skip" } });
@@ -1213,15 +1220,15 @@ void warmup()
 void scene()
 {
     float px0, py0, px1, py1;             // the panel's solid part
-    if (g->screen == SCR_MENU) {
+    if (g->screen == SCR_MENU && !g->countdown) {
         px0 = g->W / 2 - 168, px1 = g->W / 2 + 168;
         py0 = g->H / 2 - 112, py1 = g->H / 2 - 102 + 3 * 68 + 2;
     } else if (g->screen == SCR_SAFE) {
         px0 = g->W / 2 - SAFE_W / 2 - 40, px1 = g->W / 2 + SAFE_W / 2 + 40;
         py0 = safe_top(), py1 = safe_top() + 96 + safe_text_h() + 130;
-    } else if (g->screen == SCR_WARMUP) {
-        px0 = g->W / 2 - WARM_W / 2 - 32, px1 = g->W / 2 + WARM_W / 2 + 32;
-        py0 = g->H / 2 - 56, py1 = g->H / 2 + 50;
+    } else if (g->screen == SCR_WARMUP || (g->screen == SCR_MENU && g->countdown)) {
+        px0 = g->W / 2 - BANNER_W / 2 - 32, px1 = g->W / 2 + BANNER_W / 2 + 32;
+        py0 = banner_top(), py1 = banner_top() + BANNER_H;
     } else {
         px0 = list_x() - 4, px1 = list_x() + LIST_W + 26;
         py0 = LIST_TOP - 6;
@@ -1234,15 +1241,9 @@ void scene()
     q.push_back({ 0, g->H - 36, 260, g->H - 12, 0.4f });              // the build's version
     q.push_back({ g->W - 380, g->H - 80, g->W, g->H - 34, 0.8f });   // the prompts
     q.push_back({ px0, py0, px1, py1, 0.9f });
-    bool panel = !(g->screen == SCR_MENU && g->countdown);   // the countdown: the sea alone
-    if (!panel) {
-        q.pop_back();
-        q.push_back({ g->W / 2 - 280, count_y() - 50, g->W / 2 + 280, count_y() + 90, 0.8f });
-    }                                                        // ... and its banner
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     bw_scene_draw(dl, g->S, g->W, g->H, g->look, ImGui::GetTime(), q.data(), (int)q.size());
-    if (panel)
-        dl->AddRectFilled(P(px0, py0), P(px1, py1), bw_col(g->look.panel, PANEL_A));
+    dl->AddRectFilled(P(px0, py0), P(px1, py1), bw_col(g->look.panel, PANEL_A));
 }
 
 // The left stick up or down: the focus a row up or down, repeating while
@@ -1564,7 +1565,7 @@ extern "C" int bw_launcher_signature(char *out, int n)
     return !s.empty();
 }
 
-extern "C" void bw_launcher_warmup(float frac)
+extern "C" void bw_launcher_warmup(float frac, int scene, int scenes)
 {
     if (!g)
         return;
@@ -1574,6 +1575,8 @@ extern "C" void bw_launcher_warmup(float frac)
         g->hold = true;                 // a press still down from Play doesn't skip it
     }
     g->warm_frac = frac;
+    g->warm_scene = scene;
+    g->warm_scenes = scenes;
 }
 
 extern "C" void bw_launcher_close(void)
