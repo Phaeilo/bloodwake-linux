@@ -295,6 +295,13 @@ def stage(
         # Each finds the others beside it: a RUNPATH isn't inherited, so the
         # executable's ../lib alone misses what a library loads in turn.
         subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", dest], check=True)
+        # patchelf rewrites the file, which dates it now: give it back the
+        # date it was built with. The shader cache is tagged with the
+        # compiler's (vkd3d-utils') size and date, and so is the warm-up's
+        # record, so a new date on every package made each new AppImage throw
+        # the cache away and compile every shader again.
+        st = os.stat(os.path.realpath(lib))
+        os.utime(dest, ns=(st.st_atime_ns, st.st_mtime_ns))
         todo.extend(bundled_libs(dest))
     for n in ICON_SIZES:
         d = os.path.join(usr, "share", "icons", "hicolor", f"{n}x{n}", "apps")
