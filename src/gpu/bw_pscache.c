@@ -38,6 +38,9 @@
 #include <wchar.h>
 
 #include "bw_pscache.h"
+#if !defined(_WIN32)
+#include "linux/bw_paths_linux.h"      /* linux-port: the XDG folders */
+#endif
 
 #define PSC_MAGIC 0x53505742u           /* "BWPS" */
 #define PSC_VERSION 1u
@@ -195,6 +198,12 @@ void bw_pscache_init(void)
     }
     if (en && en < MAX_PATH)
         _snwprintf(s_dirw, MAX_PATH, L"%ls", ew);
+#if !defined(_WIN32)
+    else if (bw_dir_sub(BW_DIR_CACHE, "shaders", s_dir, sizeof s_dir)) {  /* linux-port */
+        if (!MultiByteToWideChar(CP_UTF8, 0, s_dir, -1, s_dirw, MAX_PATH))
+            return;
+    }
+#endif
     else if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, s_dirw)))
         wcsncat(s_dirw, L"\\xboxrecomp\\shadercache", MAX_PATH - wcslen(s_dirw) - 1);
     else

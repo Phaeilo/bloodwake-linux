@@ -38,6 +38,9 @@ while IFS= read -r -d '' f; do
     esac
 
     case "$lower" in
+        # linux-port: the README's pictures (screenshots we take ourselves); the
+        # size and content checks below still apply
+        docs/images/*.jpg|docs/images/*.png) ;;
         *.xbe|*.iso|*.xiso|*.img|*.bin|*.gdf|*.pak|*.toc|*.bik|*.xmv|*.wma|*.wav|*.xwb|*.xpr|\
         *.dds|*.tga|*.bmp|*.png|*.jpg|*.jpeg|*.mp4|*.mkv|*.avi|*.webm|*.pdf|*.7z|*.zip|*.rar|\
         *.gz|*.dmp|*.gpr|*.obj|*.lib|*.exe|*.pdb|*.dll)

@@ -74,11 +74,17 @@ static int s_jit_env = -1;
 
 static int jit_wanted(void)
 {
+#ifndef _WIN32
+    /* linux-port: the JIT emits the Windows x64 calling convention and unwind
+     * tables; on other hosts the decode cache runs alone (as BW_DSP_JIT=0). */
+    return 0;
+#else
     if (s_jit_env < 0) {
         const char *e = getenv("BW_DSP_JIT");
         s_jit_env = !(e && e[0] == '0');
     }
     return s_jit_env;
+#endif
 }
 
 /* ---- the region ------------------------------------------------------------ */

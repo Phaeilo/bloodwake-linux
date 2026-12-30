@@ -17,8 +17,10 @@
 #endif
 #include <windows.h>
 #include <avrt.h>
+#ifdef _WIN32       /* linux-port: the WASAPI device lines are Windows-only */
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,6 +60,9 @@
  * as before (the undo, and the mode off). */
 static void bw_audio_thread_highqos(const char *who)
 {
+#ifndef _WIN32
+    (void)who;      /* linux-port: Windows 11's execution-speed throttling only */
+#else
     static int on = -1;
     THREAD_POWER_THROTTLING_STATE st;
     if (on < 0) {
@@ -75,6 +80,7 @@ static void bw_audio_thread_highqos(const char *who)
                         " =0 leaves it to Windows)\n", who);
     else
         fprintf(stderr, "[APU] BW the %s thread: high QoS refused (error %lu)\n", who, GetLastError());
+#endif
 }
 
 void bw_audio_thread_mmcss(const char *who)
@@ -211,6 +217,29 @@ long bw_audio_steps(void)
 }
 
 /* ---- one line per device ------------------------------------------------ */
+
+#ifndef _WIN32
+/* linux-port: the device lines name a WASAPI device. On Linux SDL2 opens the
+ * default output; BW_TEST_AUDIO_DEVICE does not apply, and there is no line. */
+void *bw_out_test_device(void)
+{
+    return NULL;
+}
+
+int bw_out_test_device_xa2(wchar_t *buf, size_t n)
+{
+    (void)buf; (void)n;
+    return 0;
+}
+
+int bw_out_describe(void *devp, char *buf, size_t n)
+{
+    (void)devp;
+    if (buf && n)
+        buf[0] = 0;
+    return 0;
+}
+#else
 
 static const GUID k_clsid_mmde = { 0xBCDE0395, 0xE52F, 0x467C,
                                    { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } };
@@ -368,6 +397,7 @@ int bw_out_describe(void *devp, char *buf, size_t n)
         IMMDevice_Release(dev);
     return 1;
 }
+#endif /* _WIN32: the device lines */
 
 /* ==== lane au-vp (docs/audio/vp.md): the stall's fixes ======================
  *
@@ -567,12 +597,19 @@ void bw_wav_started(void)
 {
     if (apu_wav_is_open() && bw_wv_mode()) {
         atexit(bw_wv_atexit);
+#ifdef _WIN32       /* linux-port: no console-control handlers (atexit covers an exit) */
         SetConsoleCtrlHandler(bw_wv_ctrl, TRUE);
+#else
+        (void)bw_wv_ctrl;
+#endif
     }
 }
 
 void bw_proc_qos(void)
 {
+#ifndef _WIN32
+    /* linux-port: Windows 11's power throttling and timer resolution only */
+#else
     static volatile LONG once;
     const char *e = getenv("BW_PROC_QOS"), *t = getenv("BW_TEST_ECOQOS");
     PROCESS_POWER_THROTTLING_STATE st, rb;
@@ -605,4 +642,5 @@ void bw_proc_qos(void)
     else
         fprintf(stderr, "[APU] BW the process's power throttling: %s%s; read back refused (error %lu)"
                         " (BW_PROC_QOS)\n", what, ok ? "" : " (refused)", GetLastError());
+#endif
 }

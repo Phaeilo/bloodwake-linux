@@ -297,3 +297,7 @@ void bw_keys_print_schema(FILE *out)
                  "\n \"deadzone_right\": {\"default\": 0, \"min\": 0, \"max\": 95},"
                  "\n \"steering\": [\"left_stick_left\", \"left_stick_right\"]}\n");
 }
+
+#if !defined(_WIN32)
+#include "linux/bw_keys_linux.inc"     /* linux-port: the table for the native launcher */
+#endif

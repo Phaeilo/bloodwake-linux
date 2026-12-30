@@ -44,6 +44,9 @@
 #include <math.h>
 #include <errno.h>
 #include <wchar.h>
+#if !defined(_WIN32)
+#include "linux/bw_remote.h"    /* linux-port: a boot of the play host tells it "title reached" */
+#endif
 
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
@@ -188,6 +191,7 @@ static void bw_fail(const char *msg)
 
 /* Everything a run should leave behind when it ends abnormally. Safe to call
  * more than once. */
+#ifdef _WIN32   /* linux-port: src/linux/bw_main_log.inc on Linux */
 /* ==== Blood Wake (lane au-vp, docs/audio/vp.md): the log off every game thread ====
  *
  * The game's log (stderr: play.log for a player, the run's stderr.log in a
@@ -565,6 +569,9 @@ static void bw_log_pipe_init(void)
             CloseHandle(CreateThread(NULL, 0, bw_lg_quiet_thread, (LPVOID)(uintptr_t)(atof(q) * 1000.0), 0, NULL));
     }
 }
+#else
+#include "linux/bw_main_log.inc"
+#endif
 
 static void bw_dump_evidence(const char *why)
 {
@@ -697,6 +704,12 @@ static DWORD WINAPI bw_title_watch(LPVOID arg)
                     (double)(GetTickCount64() - t0) / 1000.0,
                     s ? "the title or a menu is up" : "gameplay is running", s, p);
             fflush(stderr);
+#if !defined(_WIN32)
+            if (!s_title_event) {           /* linux-port: the play host's boot */
+                bw_remote_send(BW_RM_TITLE, 0, 0, 0, 0);
+                return 0;
+            }
+#endif
             SetEvent(s_title_event);
             return 0;
         }
@@ -709,6 +722,14 @@ static void bw_title_watch_start(void)
     char v[32];
     DWORD n = GetEnvironmentVariableA("BW_HOST_TITLE_EVENT", v, sizeof v);
     HANDLE h;
+#if !defined(_WIN32)
+    if (bw_remote_child() && g_xbox_mem_offset) {   /* linux-port: tells the host by message */
+        h = CreateThread(NULL, 0, bw_title_watch, NULL, 0, NULL);
+        if (h)
+            CloseHandle(h);
+        return;
+    }
+#endif
     if (!n || n >= sizeof v || !g_xbox_mem_offset)
         return;
     s_title_event = (HANDLE)(uintptr_t)_strtoui64(v, NULL, 10);
@@ -849,6 +870,7 @@ typedef struct MCPXAPUState MCPXAPUState;
 extern MCPXAPUState *mcpx_apu_init_standalone(uint8_t *ram_ptr);
 extern MCPXAPUState *g_apu_state;
 
+#ifdef _WIN32   /* linux-port: src/linux/bw_main_fault.inc on Linux */
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 {
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -922,6 +944,9 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#else
+#include "linux/bw_main_fault.inc"
+#endif
 
 /* ── WinMain ───────────────────────────────────────────────── */
 
@@ -1022,7 +1047,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * allocates. Failure is not fatal -- the handler prints no name. */
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
     SymInitialize(GetCurrentProcess(), NULL, TRUE);
+#ifdef _WIN32
     AddVectoredExceptionHandler(1, veh_handler);
+#else
+    bw_fault_handler_install();     /* linux-port */
+#endif
 
     /* Step 1: Load XBE */
     if (!load_xbe(bw_game_xbe(), &xbe_data, &xbe_size)) {
@@ -1405,6 +1434,7 @@ static BOOL load_xbe(const wchar_t *path, void **out_data, size_t *out_size)
     return TRUE;
 }
 
+#ifdef _WIN32   /* linux-port: src/linux/bw_main_linux.c on Linux */
 /* Console entry point (for debugging -- lets you see printf output) */
 int main(int argc, char **argv)
 {
@@ -1412,3 +1442,4 @@ int main(int argc, char **argv)
     (void)argv;
     return WinMain(GetModuleHandle(NULL), NULL, GetCommandLineA(), SW_SHOW);
 }
+#endif

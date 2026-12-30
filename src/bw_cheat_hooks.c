@@ -69,6 +69,12 @@ static int first_boot(void)
     const char *base;
     if (!lf || !*lf)
         return 1;
+#if !defined(_WIN32)
+    /* linux-port: the play host hands a reboot's request over in memory
+     * (bw_remote.h, BW_RM_LAUNCH_FD) */
+    if (!strncmp(lf, "/proc/self/fd/", 14))
+        return 0;
+#endif
     base = lf + strlen(lf);
     while (base > lf && base[-1] != '\\' && base[-1] != '/')
         base--;

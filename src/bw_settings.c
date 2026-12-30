@@ -22,6 +22,9 @@
 #include "bw_edition.h"
 #include "bw_settings.h"
 #include "bw_hookcheck.h"
+#if !defined(_WIN32)
+#include "linux/bw_paths_linux.h"      /* linux-port: the XDG folders */
+#endif
 
 typedef struct {
     const char *value, *label, *effect;
@@ -456,6 +459,10 @@ const wchar_t *bw_settings_path_w(void)
         if (!_wcsicmp(e, L"none") || !wcscmp(e, L"0") || !_wcsicmp(e, L"off"))
             return NULL;
         _snwprintf(path, MAX_PATH, L"%ls", e);
+#if !defined(_WIN32)
+    } else if (bw_linux_settings_path_w(path, MAX_PATH)) {   /* linux-port: the XDG config folder */
+        (void)base;
+#endif
     } else if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, base)))
         _snwprintf(path, MAX_PATH, L"%ls\\BloodWake\\settings.ini", base);
     else
@@ -635,6 +642,9 @@ void bw_settings_apply(void)
         return;
     }
     fix[0] = log[0] = kept[0] = over[0] = 0;
+#if !defined(_WIN32)
+    bw_linux_settings_disc(find_kv(kv, n, "game", "disc"));   /* linux-port: [game] disc */
+#endif
 
     /* The edition first: it decides which changes a token may name. */
     ev = getenv("BW_EDITION");
@@ -924,3 +934,7 @@ void bw_settings_print_schema(FILE *f)
     print_presets(f);
     fprintf(f, "}\n");
 }
+
+#if !defined(_WIN32)
+#include "linux/bw_settings_linux.inc" /* linux-port: the table for the native launcher */
+#endif

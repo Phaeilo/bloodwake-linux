@@ -387,6 +387,17 @@ void sub_000DB8B9(void)
     }
     path[n] = 0;
 
+#if !defined(_WIN32)
+    {   /* linux-port: a boot of the play host hands the request to it in memory */
+        extern int bw_remote_child(void);
+        extern void bw_remote_relaunch_request(const char *, uint32_t, const void *, uint32_t);
+        if (bw_remote_child()) {
+            bw_remote_relaunch_request(path, n, data_va ? (const void *)((uintptr_t)data_va
+                                       + g_xbox_mem_offset) : NULL, BW_LAUNCH_DATA_SIZE);
+            goto bw_relaunch_done;
+        }
+    }
+#endif
     /* Every write is checked (0.2.5 item 58): a failed one used to be logged
      * as recorded, and the host then found no request and said the game
      * stopped. The request goes to a temporary file first and is renamed into
@@ -442,6 +453,9 @@ void sub_000DB8B9(void)
                     "is lost, so the play host will say the game stopped\n", path, what, err);
         }
     }
+#if !defined(_WIN32)
+bw_relaunch_done:
+#endif
     fflush(stderr);
     /* The launch ends in HalReturnToFirmware -> ExitProcess, which skips
      * atexit: write the sampling profile (BW_PROFILE) now. (The log's ring is

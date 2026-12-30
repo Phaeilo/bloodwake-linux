@@ -764,6 +764,15 @@ static uint32_t rw_caller(void)
     return r;
 }
 
+#ifndef _WIN32
+/* linux-port: the watch is a debug register set on the game's thread through
+ * its context, which Linux gives a process only over ptrace. */
+static void rw_start(uint32_t ptd)
+{
+    (void)ptd;
+    fprintf(s_objlog, "# rand callers (BW_STEPLOG_OBJ_RAND): Windows only\n");
+}
+#else
 static LONG CALLBACK rw_veh(PEXCEPTION_POINTERS x)
 {
     uint32_t c;
@@ -817,6 +826,7 @@ static void rw_start(uint32_t ptd)
     }
     fprintf(s_objlog, "# rand callers (BW_STEPLOG_OBJ_RAND): %s\n", s_rw_on ? "on" : "could not arm the watch");
 }
+#endif /* _WIN32: the rand callers' watch */
 
 static void objlog_step(void)
 {

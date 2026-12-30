@@ -547,6 +547,10 @@ static const wchar_t *wenv(const wchar_t *name, wchar_t *buf, DWORD n)
     return r && r < n ? buf : NULL;
 }
 
+#if !defined(_WIN32)
+#include "linux/bw_edition_linux.inc"  /* linux-port: the saves in the XDG folders */
+#endif
+
 const char *bw_edition_prepare_saves(void)
 {
     static char root8[3 * MAX_PATH];
@@ -557,6 +561,10 @@ const char *bw_edition_prepare_saves(void)
     wchar_t ename[16];
     char a[3 * MAX_PATH], b[3 * MAX_PATH];
 
+#if !defined(_WIN32)
+    if (!ov && !rs && bw_linux_saves(root8, sizeof root8))
+        return root8;
+#endif
     if (s_edition == BW_ED_ORIGINAL) {
         if (ov) {
             /* Test runs (lane au-iso, docs/audio/iso.md): Original's whole disk

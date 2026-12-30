@@ -49,6 +49,21 @@ typedef struct {
     WCHAR miss_gdi[32];
 } BwHdrProbe;
 
+#ifndef _WIN32
+/* linux-port: no DisplayConfig. The screen is found among DXGI's outputs
+ * (DXVK's, from Vulkan) alone: no target, so no advanced-colour state, EDID
+ * or colour profile from Windows; DXGI's own HDR values are used. */
+static void find_target(BwHdrProbe *p)
+{
+    (void)p;
+}
+
+static int target_sig(const BwHdrProbe *p, UINT32 sig[4], int *supported)
+{
+    (void)p; (void)sig; (void)supported;
+    return 0;
+}
+#else
 /* The DisplayConfig advanced-colour info: own copy of the structure; type 15
  * (Windows 11 24H2) first, then type 9. */
 typedef struct {
@@ -120,6 +135,7 @@ static int target_sig(const BwHdrProbe *p, UINT32 sig[4], int *supported)
     }
     return 0;
 }
+#endif /* _WIN32: DisplayConfig */
 
 /* ---- the EDID: the registry's copy of the monitor's own ----------------------- */
 
@@ -192,6 +208,14 @@ static int covers_709(const float p[8])
 }
 
 static int edid_read(const WCHAR *devpath, uint8_t *buf, DWORD *len)
+#ifndef _WIN32
+{
+    /* linux-port: the registry's copy; with no DisplayConfig target there is
+     * no device path to look it up by */
+    (void)devpath; (void)buf; (void)len;
+    return 0;
+}
+#else
 {
     /* \\?\DISPLAY#<hardware id>#<instance>#{guid} */
     WCHAR key[400], hw[96], inst[160];
@@ -211,6 +235,7 @@ static int edid_read(const WCHAR *devpath, uint8_t *buf, DWORD *len)
     key[399] = 0;
     return RegGetValueW(HKEY_LOCAL_MACHINE, key, L"EDID", RRF_RT_REG_BINARY, NULL, buf, len) == ERROR_SUCCESS;
 }
+#endif
 
 /* CTA-861.3: desired content max (and max frame-average) luminance
  * 50 x 2^(CV/32) cd/m2, 0 meaning not given; min = max x (CV/255)^2 / 100. */

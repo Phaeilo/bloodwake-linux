@@ -103,6 +103,7 @@ void bw_fl_event_(unsigned type, unsigned a, unsigned b, unsigned c)
     s_ev[i].tid = GetCurrentThreadId();
 }
 
+#ifdef _WIN32   /* linux-port: the stack sampler walks Windows' unwind tables */
 /* 0.2.5 (V's RC6 freeze, after the release with the latency batch): a
  * frame's unwind entry found without the loader's locks. The sampler used
  * RtlLookupFunctionEntry, which takes the loader's function-table lock,
@@ -257,16 +258,19 @@ static DWORD WINAPI sampler(LPVOID arg)
     }
     return 0;
 }
+#endif /* _WIN32: the stack sampler */
 
 void bw_fl_thread(int role)
 {
     DWORD me = GetCurrentThreadId();
     if (!g_bw_fl_on || role < 0 || role > 1 || s_tid[role] == me)
         return;
+#ifdef _WIN32
     if (s_th[role])
         CloseHandle(s_th[role]);
     s_th[role] = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION,
                             FALSE, me);
+#endif
     s_tid[role] = me;
 }
 
@@ -284,6 +288,13 @@ void bw_fl_init(void)
         return;
     if ((e = getenv("BW_FRAMELOG_SAMPLE")) && *e)
         s_sample_us = (unsigned)atol(e);
+#ifndef _WIN32
+    (void)m;
+    if (s_sample_us) {      /* linux-port: no stack sampler (see above) */
+        fprintf(stderr, "[BW] BW_FRAMELOG_SAMPLE: the stack sampler is Windows only (ignored)\n");
+        s_sample_us = 0;
+    }
+#else
     if (m) {
         const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)m;
         const IMAGE_NT_HEADERS64 *nt = (const IMAGE_NT_HEADERS64 *)((const uint8_t *)m + dos->e_lfanew);
@@ -305,6 +316,7 @@ void bw_fl_init(void)
                 s_run = 0;
         }
     }
+#endif
     fprintf(stderr, "[BW] frame log on -> %s (stacks every %u us)\n", s_path, s_sample_us);
 }
 
