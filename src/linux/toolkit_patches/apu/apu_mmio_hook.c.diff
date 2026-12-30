@@ -1,0 +1,94 @@
+--- xboxrecomp/src/apu/apu_mmio_hook.c
++++ src/linux/toolkit_patches/apu/apu_mmio_hook.c
+@@ -1,3 +1,14 @@
++/*
++ * Blood Wake carried patch of xboxrecomp v0.16.0 src/apu/apu_mmio_hook.c
++ * (MIT License, Copyright (c) 2026 sp00nz -- see ../xboxrecomp/LICENSE). Built
++ * in place of the toolkit's copy by our CMakeLists.txt; apu_mmio_hook.c.diff
++ * beside this file is the exact difference from the pinned original.
++ *
++ * linux-port: the x86-64 path below also runs on x86-64 Linux, over the
++ * carried mmio_decode.h's ucontext_t context: xbox_PosixMmioFault (carried
++ * xbox_memory_layout.c) reaches it as apu_hook_handle_mmio_posix, the name
++ * the arm64 path has. Suggested upstream.
++ */
+ /*
+  * MCPX APU MMIO Hook - trapped APU register access
+  *
+@@ -20,9 +31,11 @@
+ /* Windows: a VEH hands over the CONTEXT. POSIX arm64: a SIGBUS/SIGSEGV
+  * handler hands over the ucontext (apu_hook_handle_mmio_posix, at the end).
+  * x86-64 Linux has no trap yet. */
++#if defined(_WIN32) || (defined(__x86_64__) && defined(__linux__))
+ #if defined(_WIN32)
+ #include <windows.h>
+-#include "../platform/mmio_decode.h"
++#endif
++#include "../platform/mmio_decode.h"   /* linux-port: the carried copy */
+ 
+ /* APU MMIO base in Xbox VA space */
+ #define APU_MMIO_BASE  0xFE800000u
+@@ -69,9 +82,9 @@
+     mcpx_apu_mmio_write((MCPXAPUState *)dev, off, v, (unsigned)size);
+ }
+ 
+-static bool apu_decode_and_handle(PCONTEXT ctx, uint32_t mmio_offset, int is_write)
+-{
+-    const uint8_t *ip = (const uint8_t *)ctx->Rip;
++static bool apu_decode_and_handle(mmio_ctx_t ctx, uint32_t mmio_offset, int is_write)
++{
++    const uint8_t *ip = (const uint8_t *)MMIO_RIP(ctx);
+ 
+     (void)is_write;
+     if (!g_apu_state) return false;
+@@ -82,7 +95,7 @@
+     g_apu_mmio_decode_fail++;
+     if (g_apu_mmio_decode_fail <= 20) {
+         fprintf(stderr, "[APU] MMIO decode fail at RIP=%p offset=0x%X: %02X %02X %02X %02X %02X %02X\n",
+-                (void*)ctx->Rip, mmio_offset, ip[0], ip[1], ip[2], ip[3], ip[4], ip[5]);
++                (void*)(uintptr_t)MMIO_RIP(ctx), mmio_offset, ip[0], ip[1], ip[2], ip[3], ip[4], ip[5]);
+         fflush(stderr);
+     }
+     return false;
+@@ -92,8 +105,8 @@
+  * Public API (called from VEH in main.c)
+  * ============================================================ */
+ 
+-bool apu_hook_handle_mmio(PCONTEXT ctx, uintptr_t fault_addr,
+-                          uint32_t fault_xbox_va, int is_write)
++static bool apu_hook_handle(mmio_ctx_t ctx, uintptr_t fault_addr,
++                            uint32_t fault_xbox_va, int is_write)
+ {
+     uint32_t mmio_offset = fault_xbox_va - APU_MMIO_BASE;
+     bool ok = apu_decode_and_handle(ctx, mmio_offset, is_write);
+@@ -115,10 +128,29 @@
+                     (uint32_t)v, ok ? "" : "  (decode failed)");
+         }
+     }
++    (void)fault_addr;
+     return ok;
+ }
+ 
+-#endif /* _WIN32 */
++#if defined(_WIN32)
++bool apu_hook_handle_mmio(PCONTEXT ctx, uintptr_t fault_addr,
++                          uint32_t fault_xbox_va, int is_write)
++{
++    return apu_hook_handle(ctx, fault_addr, fault_xbox_va, is_write);
++}
++#else
++/* linux-port: from a SIGSEGV handler (SA_SIGINFO), its ucontext_t *. On true
++ * the instruction was serviced and the thread resumes after it. */
++bool apu_hook_handle_mmio_posix(void *ucv, uintptr_t fault_addr,
++                                uint32_t fault_xbox_va, int is_write)
++{
++    if (fault_xbox_va - APU_MMIO_BASE >= APU_MMIO_SIZE)
++        return false;
++    return apu_hook_handle((mmio_ctx_t)ucv, fault_addr, fault_xbox_va, is_write);
++}
++#endif
++
++#endif /* _WIN32 || x86-64 Linux */
+ 
+ #if !defined(_WIN32) && defined(__aarch64__)
+ /* POSIX arm64: the same hook over sigaction + ucontext, with the A64 decoder

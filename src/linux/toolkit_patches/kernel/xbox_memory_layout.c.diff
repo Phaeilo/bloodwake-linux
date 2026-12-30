@@ -1,0 +1,102 @@
+--- src/toolkit_patches/kernel/xbox_memory_layout.c
++++ src/linux/toolkit_patches/kernel/xbox_memory_layout.c
+@@ -1,3 +1,7 @@
++/* linux-port: Linux's copy of upstream's carried patch
++ * src/toolkit_patches/kernel/xbox_memory_layout.c, built in its place on Linux
++ * (src/linux/linux.cmake). xbox_memory_layout.c.diff beside this file is the exact
++ * difference from that copy (tools/linux/carried_diffs.py). */
+ /**
+  * Xbox Memory Layout Implementation
+  *
+@@ -656,8 +660,14 @@
+     return EXCEPTION_CONTINUE_SEARCH;
+ }
+ 
+-#if !defined(_WIN32) && defined(__aarch64__)
++#if !defined(_WIN32) && (defined(__aarch64__) || (defined(__x86_64__) && defined(__linux__)))
++#if defined(__aarch64__)
+ #include "../platform/mmio_decode_a64.h"
++#else
++/* linux-port: the carried copy, whose x86-64 decoder works on the signal's
++ * ucontext_t (MMIO_DECODE_POSIX_X64). */
++#include "../platform/mmio_decode.h"
++#endif
+ #include <sys/mman.h>
+ static size_t g_ac97_hsize;    /* host page: 16 KB on arm64 Darwin */
+ 
+@@ -705,8 +715,13 @@
+         __atomic_store_n(&g_ac97_posix_lock, 0, __ATOMIC_RELEASE);
+         return 0;
+     }
++#if defined(__aarch64__)
+     ok = mmio_emulate_a64((ucontext_t *)ucv, (uint32_t)(fault - (uintptr_t)g_ac97_page),
+                           g_ac97_page, ac97_posix_rd, ac97_posix_wr);
++#else
++    ok = mmio_emulate((mmio_ctx_t)ucv, (uint32_t)(fault - (uintptr_t)g_ac97_page),
++                      g_ac97_page, ac97_posix_rd, ac97_posix_wr);
++#endif
+     if (ok)
+         ac97_clear_reset_bits();
+     mprotect(g_ac97_page, g_ac97_hsize, PROT_READ);
+@@ -724,7 +739,7 @@
+ 
+     if (!g_mcpx_memory || g_ac97_page)
+         return;
+-#if !defined(_WIN32) && !defined(__aarch64__)
++#if !defined(_WIN32) && !defined(__aarch64__) && !defined(MMIO_DECODE_POSIX_X64)
+     /* No POSIX decoder for this host's stores: a trapped write would be a
+      * fault nothing services. Leave the page writable. */
+     (void)old;
+@@ -733,7 +748,7 @@
+     return;
+ #endif
+     g_ac97_page = (char *)g_mcpx_memory + AC97_NABM_OFFSET;
+-#if !defined(_WIN32) && defined(__aarch64__)
++#if !defined(_WIN32) && (defined(__aarch64__) || defined(MMIO_DECODE_POSIX_X64))
+     (void)old;
+     g_ac97_hsize = (size_t)sysconf(_SC_PAGESIZE);
+     if (g_ac97_hsize < AC97_TRAP_BYTES)
+@@ -831,7 +846,7 @@
+     return 0;
+ }
+ #else
+-#if defined(__aarch64__)
++#if defined(__aarch64__) || defined(MMIO_DECODE_POSIX_X64)
+ extern bool apu_hook_handle_mmio_posix(void *ucv, uintptr_t fault_addr,
+                                        uint32_t fault_xbox_va, int is_write);
+ #endif
+@@ -839,11 +854,11 @@
+ /* POSIX: call from the title's SIGBUS/SIGSEGV handler (SA_SIGINFO) with its
+  * ucontext_t * and si_addr; on 1, return from the handler and the thread
+  * resumes after the emulated instruction. APU, then AC'97, then OHCI. Only
+- * arm64 hosts have a decoder; elsewhere nothing is trapped and this returns
+- * 0. */
++ * arm64 hosts and (linux-port) x86-64 Linux have a decoder; elsewhere
++ * nothing is trapped and this returns 0. */
+ int xbox_PosixMmioFault(void *ucv, uintptr_t fault)
+ {
+-#if defined(__aarch64__)
++#if defined(__aarch64__) || defined(MMIO_DECODE_POSIX_X64)
+     uint32_t va;
+ 
+     if (!mmio_fault_va(fault, &va))
+@@ -2726,7 +2741,18 @@
+          * instead. Each fixed window is carved out of the span as it is
+          * mapped, and guest_vmem's range is handed over just before
+          * guest_vmem_init. Off by default; the stock span is unchanged. */
+-        if (ext_vma_span(g_span_size)) {
++        /* linux-port: always on Linux. The switch above only applies while
++         * the mirrors stop below GUEST_VMEM_TOP; with a 128 MB guest the span
++         * is the full 2 GB and ends exactly at the contiguous window, which
++         * top-down placement has already given to the libraries mapped before
++         * us (DXVK, the Vulkan driver): the window and the kernel page at
++         * 0x80010000 failed, and the first touch of either faulted. Holding
++         * the whole 4 GB window is the toolkit's own fix for that. */
++        if (ext_vma_span(g_span_size)
++#if defined(__linux__)
++                || 1
++#endif
++                ) {
+             g_span_size = (size_t)1 << 32;
+             g_span_whole_window = 1;
+         }

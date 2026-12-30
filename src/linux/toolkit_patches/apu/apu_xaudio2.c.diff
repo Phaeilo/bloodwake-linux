@@ -1,0 +1,55 @@
+--- src/toolkit_patches/apu/apu_xaudio2.c
++++ src/linux/toolkit_patches/apu/apu_xaudio2.c
+@@ -1,3 +1,7 @@
++/* linux-port: Linux's copy of upstream's carried patch
++ * src/toolkit_patches/apu/apu_xaudio2.c, built in its place on Linux
++ * (src/linux/linux.cmake). apu_xaudio2.c.diff beside this file is the exact
++ * difference from that copy (tools/linux/carried_diffs.py). */
+ /**
+  * XAudio2 Audio Output Backend
+  *
+@@ -2120,7 +2124,42 @@
+ 
+ #else /* !_WIN32: apu_sdl2.c implements the same contract over SDL2 */
+ 
+-/* ISO C wants at least one declaration in a translation unit. */
+-typedef int apu_xaudio2_posix_unused;
++/* linux-port: Blood Wake's additions above, as the SDL2 output answers them.
++ * It is stereo and polled (no engine event), so each gives the XAudio2
++ * output's answer and the carried apu_core.c keeps its timer-paced path:
++ * no event to wait on, no event-driven marks, spreading or lead, no voice
++ * wake, no rebuild of a lost device (SDL keeps its own device). */
++#include <time.h>
++
++int xa2_output_channels(void) { return 2; }
++void *xa2_wait_event(void) { return NULL; }
++void xa2_voice_wake(void) {}
++int xa2_take_voice_wake(int clear_only) { (void)clear_only; return 0; }
++int64_t xa2_spread_due(int64_t now_us, int q, int high, int period)
++{
++    (void)now_us; (void)q; (void)high; (void)period;
++    return 0;
++}
++int64_t xa2_topup_due(int64_t now_us) { (void)now_us; return 0; }
++int xa2_queue_restart(void) { return 0; }
++int xa2_marks_samples(int *floor, int *start, int *cap)
++{
++    (void)floor; (void)start; (void)cap;
++    return 0;
++}
++void xa2_poll_stalled(int stalled_ms) { (void)stalled_ms; }
++
++/* With no event (xa2_wait_event is NULL) this is only the timeout. */
++int xa2_wait(void *ev, int64_t wait_us)
++{
++    struct timespec ts;
++    (void)ev;
++    if (wait_us <= 0)
++        return 0;
++    ts.tv_sec = (time_t)(wait_us / 1000000);
++    ts.tv_nsec = (long)(wait_us % 1000000) * 1000L;
++    nanosleep(&ts, NULL);
++    return 0;
++}
+ 
+ #endif /* _WIN32 */

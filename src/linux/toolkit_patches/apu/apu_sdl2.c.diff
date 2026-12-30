@@ -1,0 +1,91 @@
+--- xboxrecomp/src/apu/apu_sdl2.c
++++ src/linux/toolkit_patches/apu/apu_sdl2.c
+@@ -13,6 +13,10 @@
+  * a device, so pacing behaves as on a real device and nothing reaches the
+  * speakers. SDL_AUDIODRIVER=coreaudio (or pulseaudio, pipewire)
+  * with RECOMP_HEADLESS=1 is the way to hear a headless run.
++ *
++ * Blood Wake (linux-port), carried: in a boot of the play host
++ * (src/linux/bw_remote.h) the queue is the host's sound ring in shared
++ * memory, and the host's device plays it; SDL audio is not started here.
+  */
+ 
+ #include <stdint.h>
+@@ -25,6 +29,7 @@
+ 
+ #include <SDL.h>
+ #include <time.h>
++#include "../../linux/bw_remote.h"
+ 
+ #define SDLA_SAMPLE_RATE   48000
+ #define SDLA_CHANNELS      2
+@@ -79,6 +84,17 @@
+     g_num_bufs = env_int("RECOMP_AUDIO_BUF_COUNT", SDLA_NUM_BUFS_DEFAULT,
+                          SDLA_NUM_BUFS_MIN, SDLA_NUM_BUFS_MAX);
+ 
++    if (bw_remote_child()) {
++        g_frames_written = 0;
++        g_samples_queued = 0;
++        g_dry = 0;
++        g_initialized = 1;
++        fprintf(stderr, "[SDL2] audio through the play host (%d Hz stereo 16-bit, %d x %d-sample"
++                " marks, a %u-frame ring)\n", SDLA_SAMPLE_RATE, g_num_bufs, g_buf_samples,
++                BW_RM_AUDIO_FRAMES);
++        return 1;
++    }
++
+     /* SDL installs SIGINT/SIGTERM handlers that only post SDL_QUIT, which
+      * nothing reads in a headless run; keep the default handlers so Ctrl-C
+      * still ends the process. */
+@@ -140,6 +156,13 @@
+ 
+ void xa2_shutdown(void)
+ {
++    if (bw_remote_child()) {
++        if (g_initialized)
++            fprintf(stderr, "[SDL2] shut down (%d periods written, %u underruns)\n",
++                    g_frames_written, g_underruns);
++        g_initialized = 0;
++        return;
++    }
+     if (g_dev) {
+         SDL_PauseAudioDevice(g_dev, 1);
+         SDL_ClearQueuedAudio(g_dev);
+@@ -166,6 +189,13 @@
+  * unbounded and pacing by queue depth holds it at the marks. */
+ int xa2_submit_samples(const int16_t *samples, int num_samples)
+ {
++    if (g_initialized && bw_remote_child() && num_samples > 0) {
++        if (!bw_remote_audio_write(samples, num_samples))
++            return 0;                   /* the ring is full: the host is not playing */
++        g_frames_written++;
++        g_samples_queued += (uint64_t)num_samples;
++        return 1;
++    }
+     if (!g_initialized || !g_dev || num_samples <= 0) return 0;
+     if (SDL_QueueAudio(g_dev, samples,
+                        (Uint32)num_samples * SDLA_CHANNELS * sizeof(int16_t)) != 0) {
+@@ -198,8 +228,12 @@
+ {
+     Uint32 bytes;
+ 
+-    if (!g_initialized || !g_dev) return 0;
+-    bytes = SDL_GetQueuedAudioSize(g_dev);
++    if (g_initialized && bw_remote_child())
++        bytes = (Uint32)bw_remote_audio_queued() * (SDLA_CHANNELS * sizeof(int16_t));
++    else if (!g_initialized || !g_dev)
++        return 0;
++    else
++        bytes = SDL_GetQueuedAudioSize(g_dev);
+     if (bytes == 0 && g_frames_written > 0) {
+         if (!g_dry) {
+             int64_t now = now_ms();
+@@ -232,6 +266,8 @@
+ {
+     uint64_t queued;
+ 
++    if (g_initialized && bw_remote_child())
++        return bw_remote_audio_played();
+     if (!g_initialized || !g_dev) return 0;
+     queued = SDL_GetQueuedAudioSize(g_dev) / (SDLA_CHANNELS * sizeof(int16_t));
+     return g_samples_queued > queued ? g_samples_queued - queued : 0;
