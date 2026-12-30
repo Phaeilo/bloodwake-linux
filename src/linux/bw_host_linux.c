@@ -1224,6 +1224,18 @@ static void session_settings_file(void)
     }
 }
 
+/* No disc named (--disc, BW_GAME_DIR, [game] disc): the one the package
+ * carries, if it does (build.sh). After bw_settings_apply, for a game's
+ * boots (session_settings) and the warm-up's (warm_scene) alike. */
+static void package_disc(void)
+{
+    if (!getenv("BW_GAME_DIR") || !*getenv("BW_GAME_DIR")) {
+        char disc[4096];
+        if (bw_linux_embedded_disc(disc, sizeof disc))
+            setenv("BW_GAME_DIR", disc, 1);
+    }
+}
+
 static void env_snapshot(void)
 {
     extern char **environ;
@@ -1286,13 +1298,7 @@ static int session_settings(int game)
      * the game's frame cap follows that (bw_hifps_hooks.c), not variable
      * refresh, which it would assume with vsync off. */
     setenv("BW_HIFPS_VSYNC", "1", 1);
-    /* No disc named (--disc, BW_GAME_DIR, [game] disc): the one the package
-     * carries, if it does (build.sh). */
-    if (!getenv("BW_GAME_DIR") || !*getenv("BW_GAME_DIR")) {
-        char disc[4096];
-        if (bw_linux_embedded_disc(disc, sizeof disc))
-            setenv("BW_GAME_DIR", disc, 1);
-    }
+    package_disc();
     if (bw_edition_init(err, sizeof err) != 0) {
         fprintf(stderr, "[HOST] %s\nEditions: original or remastered\n", err);
         ok = -1;
@@ -1749,6 +1755,7 @@ static int warm_scene(const char *exe, int nul, int i, const char *root, int *do
     else
         unsetenv("RECOMP_PAD_SCRIPT");
     bw_settings_apply();
+    package_disc();
     s_launch_len = bw_warm_record(i, s_launch, sizeof s_launch);
     s_launch_is_start = 0;
 
