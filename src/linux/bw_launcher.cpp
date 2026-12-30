@@ -687,9 +687,27 @@ void menu()
 // One row of the list: the label left, the value right, the arrows on focus.
 // Returns -1/+1 to step the value, 0 for nothing.
 // sub: an entry that opens a sub-list (a chevron, no left arrow; Left does
-// nothing).
+// nothing). check: an on/off setting, 1 on, 0 off (a check box, no arrows;
+// Left and Right still flip it); -1 not one.
+// An on/off setting's value: a check box in the text's colour (on the
+// focus bar, its text's), filled with a check mark when on, an outline
+// when off; square, at the row's right edge vr, centred on cy. Easier to
+// scan down a long list than the words On and Off.
+void check_box(float vr, float cy, bool on, bool f, float a)
+{
+    const bw_look &L = g->look;
+    float b = 22, x0 = vr - b, y0 = cy - b / 2, S = g->S;
+    if (on) {
+        ImVec2 pts[3] = { P(x0 + 5, cy), P(x0 + 9.5f, cy + 4.5f), P(x0 + 17, cy - 5) };
+        g->dl->AddRectFilled(P(x0, y0), P(x0 + b, y0 + b), bw_col(f ? L.bar_text : L.text, a));
+        g->dl->AddPolyline(pts, 3, bw_col(f ? L.bar : L.panel, a), 0, 2.6f * S);
+    } else
+        g->dl->AddRect(P(x0, y0), P(x0 + b, y0 + b), bw_col(f ? L.bar_text : L.text, a * 0.55f), 0,
+                       0, 2 * S);
+}
+
 int value_row(const char *id, const char *label, const char *value, float w, float h,
-              bool sub = false, bool dim = false)
+              bool sub = false, bool dim = false, int check = -1)
 {
     bool f;
     ImVec2 at = ImGui::GetCursorScreenPos() / g->S;
@@ -712,7 +730,9 @@ int value_row(const char *id, const char *label, const char *value, float w, flo
     auto tri = [&](float X, float d) {
         g->dl->AddTriangleFilled(P(X + d * 4, cy), P(X - d * 4, cy - 6), P(X - d * 4, cy + 6), vc);
     };
-    if (sub) {
+    if (check >= 0) {
+        check_box(vr + 6, cy, check != 0, f, a);
+    } else if (sub) {
         tri(vr + 2, 1);
         text(f ? g->bold : g->body, 19, vr - 14, cy, vc, value, 2);
     } else if (f) {
@@ -736,7 +756,11 @@ void header(const char *s, float w)
 
 void setting_row(Row &w, float width, float h)
 {
-    int step = value_row(w.id.c_str(), w.r.label, w.r.opt[w.val].label, width, h);
+    int check = -1;                       // two choices, on and off: a check box
+    if (w.r.nopt == 2 && ((!strcmp(w.r.opt[0].value, "on") && !strcmp(w.r.opt[1].value, "off"))
+                          || (!strcmp(w.r.opt[0].value, "off") && !strcmp(w.r.opt[1].value, "on"))))
+        check = !strcmp(w.r.opt[w.val].value, "on");
+    int step = value_row(w.id.c_str(), w.r.label, w.r.opt[w.val].label, width, h, false, false, check);
     if (ImGui::IsItemFocused())
         g->tip = w.r.tip;
     if (!step)
@@ -917,7 +941,8 @@ int cheats_chosen()
 void cheat_rows()
 {
     ImGui::SetCursorPosX(12 * g->S);
-    if (value_row("cheats.enabled", "Cheats", g->cheats_on ? "On" : "Off", LIST_W, ROW_H)) {
+    if (value_row("cheats.enabled", "Cheats", g->cheats_on ? "On" : "Off", LIST_W, ROW_H, false,
+                  false, g->cheats_on)) {
         g->cheats_on = !g->cheats_on;
         g->dirty = true;
     }
@@ -929,7 +954,7 @@ void cheat_rows()
             continue;
         bool on = (g->cheat_bits & c.bits) == c.bits;
         ImGui::SetCursorPosX(12 * g->S);
-        if (value_row(c.name, c.name, on ? "On" : "Off", LIST_W, ROW_H, false, !g->cheats_on)) {
+        if (value_row(c.name, c.name, on ? "On" : "Off", LIST_W, ROW_H, false, !g->cheats_on, on)) {
             g->cheat_bits = on ? g->cheat_bits & ~c.bits : g->cheat_bits | c.bits;
             g->dirty = true;
         }
